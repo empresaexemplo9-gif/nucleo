@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { ownerScope, requireRole, requireSuperadmin, type Ctx } from "@/lib/auth";
 import { decrypt, encrypt } from "@/lib/crypto";
-import { fetchPhoneInfo } from "@/lib/whatsapp/client";
+import { fetchPhoneInfo, listTemplates, type WaTemplateInfo } from "@/lib/whatsapp/client";
 import { resolveBot } from "@/lib/whatsapp/bot-config";
 import { aiAvailable } from "@/lib/whatsapp/ai";
 import { conversationForContact, getAccount, queueMessage } from "@/lib/whatsapp/service";
@@ -119,13 +119,14 @@ export async function sendWhatsappMessage(conversationId: string, fd: FormData):
     const body = str(fd, "body");
     if (!body) return { ok: false, error: "Escreva a mensagem" };
     const templateName = str(fd, "templateName");
+    const templateNames = (str(fd, "templateNames") ?? "").split("|").map((p) => p.trim()).filter(Boolean);
     const r = await queueMessage({
       orgId: ctx.org.id,
       conversationId: conv.id,
       body: body.slice(0, 4000),
       source: "MANUAL",
       userId: ctx.user.id,
-      template: templateName ? { name: templateName, lang: str(fd, "templateLang") ?? "pt_BR", params: (str(fd, "templateParams") ?? "").split("|").map((p) => p.trim()).filter(Boolean) } : null,
+      template: templateName ? { name: templateName, lang: str(fd, "templateLang") ?? "pt_BR", params: fd.getAll("templateParam").length ? fd.getAll("templateParam").map((p) => String(p).trim() || "-") : (str(fd, "templateParams") ?? "").split("|").map((p) => p.trim()).filter(Boolean), ...(templateNames.length ? { names: templateNames } : {}) } : null,
     });
     // quem responde pela empresa assume a conversa: o robô se cala e o contador zera
     await db.whatsappConversation.update({ where: { id: conv.id }, data: { botPaused: true, unread: 0 } });
@@ -134,6 +135,18 @@ export async function sendWhatsappMessage(conversationId: string, fd: FormData):
     return { ok: true };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/** Modelos aprovados na Meta para o envio fora da janela de 24h. */
+export async function getWhatsappTemplates(): Promise<{ ok: true; templates: WaTemplateInfo[] } | { ok: false; error: string }> {
+  try {
+    const ctx = await requireRole("SALES");
+    const account = await getAccount(ctx.org.id);
+    if (!account || !account.active) return { ok: false, error: "WhatsApp não conectado." };
+    return await listTemplates(account.phoneNumberId, decrypt(account.tokenEnc));
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Falha ao buscar os modelos" };
   }
 }
 
