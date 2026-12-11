@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { checkPassword, endSession, hashPassword, requireContext, startSession } from "@/lib/auth";
 import { setupOrganization } from "@/lib/defaults";
 import { slugify } from "@/lib/format";
-import { isSuperadminEmail } from "@/lib/superadmin";
+import { isSuperadminEmail, isSuperadminUser } from "@/lib/superadmin";
 import { domainBelongsTo, emailDomain, findCompanyByName } from "@/lib/company-match";
 import { managers, notify } from "@/lib/notify";
 import { str } from "./helpers";
@@ -25,7 +25,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
     include: { memberships: { where: { active: true }, orderBy: { createdAt: "asc" } } },
   });
   if (!user || !(await checkPassword(password, user.passwordHash))) return { error: "E-mail ou senha inválidos" };
-  const superadmin = isSuperadminEmail(user.email);
+  const superadmin = isSuperadminUser(user);
   const orgSlug = str(fd, "org");
   const m = user.memberships.find((x) => x.orgId === orgSlug) ?? user.memberships[0];
   // superadmin sem equipe própria entra na empresa indicada ou na mais antiga

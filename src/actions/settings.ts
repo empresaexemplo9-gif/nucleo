@@ -7,9 +7,9 @@ import { db } from "@/lib/db";
 import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager } from "@/lib/auth";
 import { assignableRoles, roleLabel } from "@/lib/roles";
 import { cleanChecklist } from "@/lib/checklist";
-import { isSuperadminEmail } from "@/lib/superadmin";
+import { isSuperadminEmail, SUPERADMIN_ONLY } from "@/lib/superadmin";
 import { slugify } from "@/lib/format";
-import { DEFAULT_LABELS, type Labels, type OrgSettings } from "@/lib/labels";
+import { CRM_FEATURES, DEFAULT_LABELS, type Labels, type OrgSettings } from "@/lib/labels";
 import { RADII, SANS_FONTS, SERIF_FONTS, SURFACES } from "@/lib/theme-options";
 import { PRESET_KEYS, sanitizeCustom } from "@/lib/theme-presets";
 import { actionsFor, TRIGGERS, type AutomationConfig } from "@/lib/automation-defs";
@@ -105,6 +105,22 @@ export async function updateLabels(fd: FormData): Promise<ActionResult> {
   }
 }
 
+/**
+ * Liga ou desliga um item do CRM direto pelo menu ou pela página (sem passar pela aba Configurações).
+ * As funções fazem parte do plano da empresa: só o superadmin altera.
+ */
+export async function setCrmFeature(key: string, on: boolean): Promise<ActionResult> {
+  try {
+    const ctx = await requireSuperadmin();
+    if (!(CRM_FEATURES as readonly string[]).includes(key)) return { ok: false, error: SUPERADMIN_ONLY };
+    const modules = { ...ctx.settings.modules, [key]: on };
+    await db.organization.update({ where: { id: ctx.org.id }, data: { settings: { ...(ctx.org.settings as object), modules } } });
+    return done(on ? "Item adicionado ao menu" : "Item removido do menu");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function updateOrgSettings(fd: FormData): Promise<ActionResult> {
   try {
     const ctx = await requireRole("ADMIN");
@@ -116,6 +132,7 @@ export async function updateOrgSettings(fd: FormData): Promise<ActionResult> {
       // funções do CRM fazem parte do plano: só o superadmin liga e desliga
       modules: ctx.superadmin
         ? {
+            ...ctx.settings.modules,
             products: fd.get("mod_products") === "on",
             goals: fd.get("mod_goals") === "on",
             automations: fd.get("mod_automations") === "on",
@@ -379,6 +396,24 @@ export async function updateMember(id: string, data: { role?: Role; active?: boo
     if (denied) return { ok: false, error: denied };
     await db.membership.update({ where: { id }, data });
     return done("Usuário atualizado");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * Concede ou retira o acesso de superadmin da plataforma de uma conta (vale em todas as empresas).
+ * Só um superadmin faz isso; os e-mails fixos da plataforma continuam superadmin sempre.
+ */
+export async function setPlatformSuperadmin(userId: string, on: boolean): Promise<ActionResult> {
+  try {
+    const ctx = await requireSuperadmin();
+    if (userId === ctx.user.id) return { ok: false, error: "Você não pode alterar o próprio acesso" };
+    const user = await db.user.findUnique({ where: { id: userId } });
+    if (!user) return { ok: false, error: "Usuário não encontrado" };
+    if (!on && isSuperadminEmail(user.email)) return { ok: false, error: "Esta conta é superadmin fixa da plataforma." };
+    await db.user.update({ where: { id: userId }, data: { superadmin: on } });
+    return done(on ? `${user.name} agora é superadmin da plataforma` : `${user.name} deixou de ser superadmin`);
   } catch (e) {
     return fail(e);
   }
