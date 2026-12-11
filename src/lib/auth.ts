@@ -7,7 +7,7 @@ import type { Role } from "@prisma/client";
 import { db } from "./db";
 import { SESSION_COOKIE, signSession, verifySession } from "./session";
 import { resolveLabels, resolveSettings } from "./labels";
-import { isSuperadminEmail, SUPERADMIN_ONLY } from "./superadmin";
+import { isSuperadminUser, SUPERADMIN_ONLY } from "./superadmin";
 import { canFinance, canManageUsers, RANK, ROLE_INFO } from "./roles";
 
 export async function hashPassword(pw: string) {
@@ -46,7 +46,7 @@ export const getContext = cache(async () => {
   let role: Role | null = membership?.active ? membership.role : null;
   // superadmin entra em qualquer empresa cliente, mesmo sem fazer parte da equipe
   const sa = membership?.user ?? (await db.user.findUnique({ where: { id: s.uid } }));
-  const superadmin = isSuperadminEmail(sa?.email);
+  const superadmin = isSuperadminUser(sa);
   if (superadmin && sa) {
     user = sa;
     org = org ?? (await db.organization.findUnique({ where: { id: s.oid } }));
