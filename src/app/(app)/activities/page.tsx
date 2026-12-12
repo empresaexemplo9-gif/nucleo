@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { requireContext } from "@/lib/auth";
+import { ownerScope, requireContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { serializeActivity } from "@/lib/feed-data";
 import { ActivitiesView } from "./activities-view";
@@ -11,7 +11,8 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const when = sp.when ?? "pending";
   const view = sp.view === "calendar" ? "calendar" : "list";
-  const who = sp.who ?? (ctx.role === "SALES" ? "me" : "");
+  // com "apenas os próprios registros", o vendedor vê só as próprias atividades, qualquer que seja o filtro
+  const who = ownerScope(ctx).ownerId ? "me" : (sp.who ?? (ctx.role === "SALES" ? "me" : ""));
   const now = new Date();
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);

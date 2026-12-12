@@ -19,7 +19,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     },
   });
   if (!deal) notFound();
-  const feed = await loadFeed({ dealId: id });
+  const feed = await loadFeed(ctx.org.id, { dealId: id });
   return (
     <DealDetail
       deal={{

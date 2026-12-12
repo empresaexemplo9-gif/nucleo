@@ -13,7 +13,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     include: { company: true, deals: { include: { stage: true }, orderBy: { createdAt: "desc" } } },
   });
   if (!c) notFound();
-  const [feed, linked] = await Promise.all([loadFeed({ contactId: id }), loadLinkedRecords(ctx, { contactId: id })]);
+  const [feed, linked] = await Promise.all([loadFeed(ctx.org.id, { contactId: id }), loadLinkedRecords(ctx, { contactId: id })]);
   return (
     <ContactDetail
       contact={{

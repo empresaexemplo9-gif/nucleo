@@ -5,7 +5,7 @@ import { randomBytes } from "crypto";
 import type { EntityType, FieldType, Role, StageType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager } from "@/lib/auth";
-import { assignableRoles, roleLabel } from "@/lib/roles";
+import { assignableRoles, roleLabel, ROLE_INFO } from "@/lib/roles";
 import { cleanChecklist } from "@/lib/checklist";
 import { isSuperadminEmail } from "@/lib/superadmin";
 import { slugify } from "@/lib/format";
@@ -158,8 +158,13 @@ export async function createPipeline(name: string): Promise<ActionResult> {
 export async function updatePipeline(id: string, data: { name?: string; isDefault?: boolean }): Promise<ActionResult> {
   try {
     const ctx = await requireRole("ADMIN");
-    if (data.isDefault) await db.pipeline.updateMany({ where: { orgId: ctx.org.id }, data: { isDefault: false } });
-    await db.pipeline.updateMany({ where: { id, orgId: ctx.org.id }, data });
+    // só os campos previstos: o objeto vem do navegador e poderia trazer orgId ou qualquer outra coluna
+    const patch: { name?: string; isDefault?: true } = {};
+    if (typeof data?.name === "string" && data.name.trim()) patch.name = data.name.trim().slice(0, 120);
+    if (data?.isDefault === true) patch.isDefault = true;
+    if (!(await db.pipeline.findFirst({ where: { id, orgId: ctx.org.id }, select: { id: true } }))) return { ok: false, error: "Funil não encontrado" };
+    if (patch.isDefault) await db.pipeline.updateMany({ where: { orgId: ctx.org.id }, data: { isDefault: false } });
+    await db.pipeline.updateMany({ where: { id, orgId: ctx.org.id }, data: patch });
     return done();
   } catch (e) {
     return fail(e);
@@ -375,9 +380,16 @@ export async function updateMember(id: string, data: { role?: Role; active?: boo
     if (!m) return { ok: false, error: "Usuário não encontrado" };
     if (m.userId === ctx.user.id) return { ok: false, error: "Você não pode alterar o próprio acesso" };
     // só altera quem está abaixo na hierarquia, e só para perfis que pode criar
-    const denied = roleDenied(ctx, m.role) ?? (data.role ? roleDenied(ctx, data.role) : null);
+    // só perfil e ativo/inativo: o objeto vem do navegador e poderia trazer orgId, userId ou outra coluna
+    const patch: { role?: Role; active?: boolean } = {};
+    if (data?.role !== undefined) {
+      if (!Object.keys(ROLE_INFO).includes(data.role)) return { ok: false, error: "Perfil inválido" };
+      patch.role = data.role;
+    }
+    if (typeof data?.active === "boolean") patch.active = data.active;
+    const denied = roleDenied(ctx, m.role) ?? (patch.role ? roleDenied(ctx, patch.role) : null);
     if (denied) return { ok: false, error: denied };
-    await db.membership.update({ where: { id }, data });
+    await db.membership.update({ where: { id }, data: patch });
     return done("Usuário atualizado");
   } catch (e) {
     return fail(e);

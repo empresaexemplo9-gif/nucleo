@@ -1,4 +1,5 @@
 "use server";
+import { orgMemberId } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Prisma, Role } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -387,7 +388,7 @@ export async function createRecord(moduleId: string, fd: FormData): Promise<Acti
     const chosen = str(fd, "statusId") ?? [...m.statuses].sort((a, b) => a.position - b.position)[0]?.id ?? null;
     const statusId = autoStatusId(m, parsed.data as Record<string, unknown>, chosen) ?? chosen;
     const status = m.statuses.find((s) => s.id === statusId);
-    const assigneeId = fd.has("assigneeId") ? str(fd, "assigneeId") : ctx.user.id;
+    const assigneeId = fd.has("assigneeId") ? await orgMemberId(ctx.org.id, str(fd, "assigneeId")) : ctx.user.id;
     await checkSlot(ctx.org.id, m, parsed.dueAt, assigneeId, ctx.org.timezone);
     const rec = await db.$transaction(async (tx) => {
       const { sequence } = await tx.customModule.update({ where: { id: m.id }, data: { sequence: { increment: 1 } } });
@@ -427,7 +428,8 @@ export async function updateRecord(id: string, fd: FormData): Promise<ActionResu
     const { r, m } = await ownRecord(ctx.org.id, id);
     if (!canEditModule(ctx, m)) return { ok: false, error: "Você não tem permissão para editar este módulo" };
     const parsed = await readRecordData(ctx.org.id, ctx.org.timezone, m, fd, (r.data ?? {}) as Record<string, unknown>);
-    const assigneeId = fd.has("assigneeId") ? str(fd, "assigneeId") : r.assigneeId;
+    // o responsável só muda se veio no formulário, e precisa ser alguém da equipe
+    const assigneeId = fd.has("assigneeId") ? await orgMemberId(ctx.org.id, str(fd, "assigneeId"), r.assigneeId) : r.assigneeId;
     if (!r.status?.isFinal) await checkSlot(ctx.org.id, m, parsed.dueAt, assigneeId, ctx.org.timezone, id);
     const auto = autoStatusId(m, parsed.data as Record<string, unknown>, r.statusId);
     await db.moduleRecord.update({ where: { id }, data: { title: str(fd, "title") ?? r.title, assigneeId, ...parsed, ...(auto && auto !== r.statusId ? { statusId: auto } : {}) } });

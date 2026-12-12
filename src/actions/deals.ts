@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { ownerScope, requireRole, type Ctx } from "@/lib/auth";
+import { assertOwned, orgCompanyId, orgContactId } from "@/lib/tenant";
 import { logEvent } from "@/lib/events";
 import { runAutomations } from "@/lib/automation";
 import { applyStageChecklist, checklistBlock } from "@/lib/checklist";
@@ -9,9 +10,11 @@ import { transferDeals } from "@/lib/transfer";
 import { customFieldsOf, dateOf, fail, moneyOf, str, tagsOf } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
 
-async function assertDeal(orgId: string, id: string) {
-  const deal = await db.deal.findFirst({ where: { id, orgId }, include: { stage: true } });
+/** Negócio da empresa atual que o usuário pode alterar (respeita "apenas os próprios registros"). */
+async function assertDeal(ctx: Ctx, id: string) {
+  const deal = await db.deal.findFirst({ where: { id, orgId: ctx.org.id }, include: { stage: true } });
   if (!deal) throw new Error("Negócio não encontrado");
+  assertOwned(ctx, deal.ownerId);
   return deal;
 }
 
@@ -27,11 +30,15 @@ export async function createDeal(fd: FormData): Promise<ActionResult> {
       include: { stages: { where: { type: "OPEN" }, orderBy: { position: "asc" } } },
     });
     if (!pipeline || !pipeline.stages.length) return { ok: false, error: "Funil sem etapas" };
-    const stageId = str(fd, "stageId") ?? pipeline.stages[0]!.id;
+    // a etapa precisa ser uma etapa aberta deste funil (nunca de outro funil, de outra empresa ou já ganho/perdido)
+    const askedStage = str(fd, "stageId");
+    const stage = askedStage ? pipeline.stages.find((s) => s.id === askedStage) : pipeline.stages[0];
+    if (!stage) return { ok: false, error: "Etapa inválida" };
+    const stageId = stage.id;
 
     // contato/empresa rápidos: permite criar pelo nome
-    let contactId = str(fd, "contactId");
-    let companyId = str(fd, "companyId");
+    let contactId = await orgContactId(ctx.org.id, str(fd, "contactId"));
+    let companyId = await orgCompanyId(ctx.org.id, str(fd, "companyId"));
     const newCompany = str(fd, "newCompany");
     const newContact = str(fd, "newContact");
     if (!companyId && newCompany) {
@@ -83,7 +90,7 @@ export async function createDeal(fd: FormData): Promise<ActionResult> {
 export async function updateDeal(id: string, fd: FormData): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    const deal = await assertDeal(ctx.org.id, id);
+    const deal = await assertDeal(ctx, id);
     const ownerId = str(fd, "ownerId");
     const prob = str(fd, "probability");
     await db.deal.update({
@@ -91,8 +98,8 @@ export async function updateDeal(id: string, fd: FormData): Promise<ActionResult
       data: {
         title: str(fd, "title") ?? deal.title,
         value: moneyOf(fd, "value"),
-        contactId: str(fd, "contactId"),
-        companyId: str(fd, "companyId"),
+        contactId: await orgContactId(ctx.org.id, str(fd, "contactId")),
+        companyId: await orgCompanyId(ctx.org.id, str(fd, "companyId")),
         expectedClose: dateOf(fd, "expectedClose"),
         source: str(fd, "source"),
         probability: prob ? Math.max(0, Math.min(100, Number(prob))) : null,
@@ -113,7 +120,7 @@ export async function updateDeal(id: string, fd: FormData): Promise<ActionResult
 export async function moveDeal(id: string, stageId: string, position?: number): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    const deal = await assertDeal(ctx.org.id, id);
+    const deal = await assertDeal(ctx, id);
     const stage = await db.stage.findFirst({ where: { id: stageId, pipeline: { orgId: ctx.org.id } } });
     if (!stage) return { ok: false, error: "Etapa inválida" };
     const changed = stage.id !== deal.stageId;
@@ -154,7 +161,7 @@ export async function moveDeal(id: string, stageId: string, position?: number): 
 export async function setDealStatus(id: string, status: "WON" | "LOST" | "OPEN", lostReason?: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    const deal = await assertDeal(ctx.org.id, id);
+    const deal = await assertDeal(ctx, id);
     if (status === "LOST" && ctx.settings.requireLostReason && !lostReason) return { ok: false, error: "Informe o motivo da perda" };
     if (status === "WON" && deal.stage.type === "OPEN") {
       const blocked = await checklistBlock(deal);
@@ -200,7 +207,7 @@ export async function setDealStatus(id: string, status: "WON" | "LOST" | "OPEN",
 export async function deleteDeal(id: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole("MANAGER");
-    await assertDeal(ctx.org.id, id);
+    await assertDeal(ctx, id);
     await db.deal.delete({ where: { id } });
     revalidatePath("/", "layout");
     return { ok: true, message: "Negócio excluído" };
@@ -212,7 +219,7 @@ export async function deleteDeal(id: string): Promise<ActionResult> {
 export async function addDealProduct(dealId: string, fd: FormData): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    await assertDeal(ctx.org.id, dealId);
+    await assertDeal(ctx, dealId);
     const productId = str(fd, "productId");
     const product = productId ? await db.product.findFirst({ where: { id: productId, orgId: ctx.org.id } }) : null;
     if (!product) return { ok: false, error: "Selecione um produto" };
@@ -231,7 +238,7 @@ export async function addDealProduct(dealId: string, fd: FormData): Promise<Acti
 export async function removeDealProduct(itemId: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    const item = await db.dealProduct.findFirst({ where: { id: itemId, deal: { orgId: ctx.org.id } } });
+    const item = await db.dealProduct.findFirst({ where: { id: itemId, deal: { orgId: ctx.org.id, ...ownerScope(ctx) } } });
     if (!item) return { ok: false, error: "Item não encontrado" };
     await db.dealProduct.delete({ where: { id: itemId } });
     await syncDealValue(item.dealId);
@@ -251,12 +258,24 @@ async function syncDealValue(dealId: string) {
 export async function bulkDeals(ids: string[], action: "delete" | "owner" | "stage", value?: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole(action === "delete" ? "MANAGER" : "SALES");
-    const where = { id: { in: ids }, orgId: ctx.org.id };
-    if (action === "delete") await db.deal.deleteMany({ where });
+    // só os negócios desta empresa que o usuário pode alterar
+    const where = { id: { in: ids }, orgId: ctx.org.id, ...ownerScope(ctx) };
+    const allowed = await db.deal.findMany({ where, select: { id: true } });
+    let count = allowed.length;
+    const errors: string[] = [];
+    if (action === "delete") await db.deal.deleteMany({ where: { id: { in: allowed.map((d) => d.id) } } });
     if (action === "owner") await transferDeals(ctx, await db.deal.findMany({ where, select: { id: true, title: true, ownerId: true } }), value || null);
-    if (action === "stage" && value) for (const id of ids) await moveDeal(id, value);
+    if (action === "stage" && value) {
+      count = 0;
+      for (const { id } of allowed) {
+        const r = await moveDeal(id, value);
+        if (r.ok) count++;
+        else if (r.error && !errors.includes(r.error)) errors.push(r.error);
+      }
+    }
     revalidatePath("/", "layout");
-    return { ok: true, message: `${ids.length} registro(s) atualizado(s)` };
+    if (!count && errors.length) return { ok: false, error: errors[0]! };
+    return { ok: true, message: `${count} registro(s) atualizado(s)${errors.length ? ` · ${allowed.length - count} não puderam ser movidos: ${errors[0]}` : ""}` };
   } catch (e) {
     return fail(e);
   }

@@ -6,7 +6,7 @@ import { checkPassword, endSession, hashPassword, requireContext, startSession }
 import { setupOrganization } from "@/lib/defaults";
 import { slugify } from "@/lib/format";
 import { isSuperadminEmail } from "@/lib/superadmin";
-import { domainBelongsTo, emailDomain, findCompanyByName } from "@/lib/company-match";
+import { findCompanyByName } from "@/lib/company-match";
 import { managers, notify } from "@/lib/notify";
 import { str } from "./helpers";
 
@@ -42,7 +42,8 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   }
   await startSession(user.id, orgId);
   const next = str(fd, "next");
-  redirect(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  // só caminhos internos: "//site" e "/\\site" levariam a outro domínio
+  redirect(next && /^\/(?![/\\])/.test(next) ? next : "/");
 }
 
 async function uniqueSlug(name: string) {
@@ -62,6 +63,11 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
   if (password.length < 8) return { error: "A senha deve ter pelo menos 8 caracteres" };
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "E-mail inválido" };
   const existing = await db.user.findUnique({ where: { email } });
+  // o e-mail nunca é verificado no cadastro: um e-mail de superadmin sem conta não pode ser criado por aqui,
+  // senão quem o digitasse primeiro ganharia acesso a todas as empresas. Para criar a primeira conta do
+  // superadmin numa instalação nova, defina ALLOW_SUPERADMIN_SIGNUP=true só durante esse cadastro.
+  if (!existing && isSuperadminEmail(email) && process.env.ALLOW_SUPERADMIN_SIGNUP !== "true")
+    return { error: "Este e-mail não pode ser cadastrado." };
   if (existing && !(await checkPassword(password, existing.passwordHash)))
     return { error: "Este e-mail já está cadastrado. Entre com sua senha para criar outra empresa." };
 
@@ -91,9 +97,9 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
 }
 
 /**
- * Cadastro com o nome de uma empresa existente. Com e-mail do mesmo domínio corporativo de quem já está
- * na empresa, entra na hora com o acesso mais restrito (Visualização); senão, vira um pedido que a
- * administração aprova e define o perfil. Em ambos os casos, a gestão é avisada.
+ * Cadastro com o nome de uma empresa existente: vira sempre um pedido de acesso que a administração aprova
+ * e define o perfil. Não há entrada automática pelo domínio do e-mail: como o e-mail não é verificado,
+ * qualquer pessoa poderia digitar um endereço do domínio da empresa e entrar na equipe.
  */
 async function joinCompany(org: { id: string; name: string }, u: { name: string; email: string; password: string; existing: { id: string } | null }): Promise<FormState> {
   if (isSuperadminEmail(u.email)) return { error: "Este e-mail não pode ser cadastrado." };
@@ -104,16 +110,8 @@ async function joinCompany(org: { id: string; name: string }, u: { name: string;
     redirect("/");
   }
   if (current && !current.requestedAt) return { error: `Seu acesso à ${org.name} foi desativado. Fale com o administrador da empresa.` };
-  const auto = await domainBelongsTo(org.id, emailDomain(u.email));
-  if (!current)
-    await db.membership.create({ data: { userId: user.id, orgId: org.id, role: "VIEWER", active: auto, requestedAt: auto ? null : new Date() } });
-  else if (auto) await db.membership.update({ where: { id: current.id }, data: { active: true, requestedAt: null } });
+  if (!current) await db.membership.create({ data: { userId: user.id, orgId: org.id, role: "VIEWER", active: false, requestedAt: new Date() } });
   const admins = await managers(org.id);
-  if (auto) {
-    await notify(org.id, admins, { type: "TEAM", title: `${u.name} entrou na equipe pelo cadastro`, body: `${u.email} · acesso de Visualização. Defina o perfil em Usuários.`, href: "/settings/users" });
-    await startSession(user.id, org.id);
-    redirect("/");
-  }
   if (!current) await notify(org.id, admins, { type: "TEAM", title: `Pedido de acesso: ${u.name}`, body: `${u.email} quer entrar na ${org.name}. Aprove e defina o perfil em Usuários.`, href: "/settings/users" });
   return { notice: `A ${org.name} já está cadastrada. Enviamos seu pedido de acesso à administração da empresa; você poderá entrar assim que ele for aprovado.` };
 }
