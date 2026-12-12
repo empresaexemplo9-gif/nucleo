@@ -29,9 +29,26 @@ export function resolveLabels(raw: unknown): Labels {
   return out;
 }
 
+/** Itens do CRM que o superadmin adiciona ou remove direto pelo menu e pelas páginas. */
+export const CRM_FEATURES = ["activities", "products", "proposals", "orders", "contracts", "whatsapp", "companies", "reports", "goals", "automations", "aiBot"] as const;
+export type CrmFeature = (typeof CRM_FEATURES)[number];
+
 export type OrgSettings = {
   visibility: "ALL" | "OWN";
-  modules: { products: boolean; goals: boolean; automations: boolean; companies: boolean; /** Chatbot com IA no WhatsApp (usa a chave de IA da plataforma) */ aiBot: boolean };
+  modules: {
+    activities: boolean;
+    products: boolean;
+    proposals: boolean;
+    orders: boolean;
+    contracts: boolean;
+    whatsapp: boolean;
+    companies: boolean;
+    reports: boolean;
+    goals: boolean;
+    automations: boolean;
+    /** Chatbot com IA no WhatsApp (usa a chave de IA da plataforma) */
+    aiBot: boolean;
+  };
   requireLostReason: boolean;
   weekStartsOn: 0 | 1;
   /** Personalização visual (whitelabel) */
@@ -40,7 +57,7 @@ export type OrgSettings = {
 
 export const DEFAULT_SETTINGS: OrgSettings = {
   visibility: "ALL",
-  modules: { products: true, goals: true, automations: true, companies: true, aiBot: false },
+  modules: { activities: true, products: true, proposals: true, orders: true, contracts: true, whatsapp: true, companies: true, reports: true, goals: true, automations: true, aiBot: false },
   requireLostReason: true,
   weekStartsOn: 1,
   brand: {},

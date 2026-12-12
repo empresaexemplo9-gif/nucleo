@@ -63,7 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           stages: p.stages.map((s) => ({ id: s.id, name: s.name, color: s.color, type: s.type, probability: s.probability })),
         })),
         lostReasons: lostReasons.map((l) => l.label),
-        modules: modules.map((m) => ({ key: m.key, name: m.name, singular: m.singular, icon: m.icon, color: m.color, group: m.group, canEdit: canEditModule(ctx, m) })),
+        modules: modules.map((m) => ({ id: m.id, templateKey: m.templateKey, key: m.key, name: m.name, singular: m.singular, icon: m.icon, color: m.color, group: m.group, canEdit: canEditModule(ctx, m) })),
       }}
     >
       {fontsHref && <link rel="stylesheet" href={fontsHref} precedence="default" />}

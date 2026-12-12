@@ -7,14 +7,14 @@ import { canFinance, canManageUsers, RANK, type Role } from "@/lib/roles";
 export type Member = { id: string; name: string; avatarColor: string };
 export type TagDef = { name: string; color: string };
 export type FieldDef = { id: string; entity: "DEAL" | "CONTACT" | "COMPANY"; key: string; label: string; type: string; options: string[]; required: boolean };
-export type ModuleDef = { key: string; name: string; singular: string; icon: string; color: string; group: string; canEdit: boolean };
+export type ModuleDef = { id: string; templateKey: string | null; key: string; name: string; singular: string; icon: string; color: string; group: string; canEdit: boolean };
 export type PipelineDef = { id: string; name: string; isDefault: boolean; stages: { id: string; name: string; color: string; type: string; probability: number }[] };
 
 export type OrgCtx = {
   org: { id: string; name: string; currency: string; locale: string; logoUrl: string | null; timezone: string };
   user: { id: string; name: string; email: string; avatarColor: string };
   role: Role;
-  /** Superadmin da plataforma: único que edita a identidade visual e implanta módulos. */
+  /** Superadmin da plataforma: edita a identidade visual e adiciona/remove módulos e itens direto nas páginas. */
   superadmin: boolean;
   /** Superadmin acessando uma empresa cliente da qual não faz parte. */
   visiting: boolean;

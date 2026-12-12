@@ -7,6 +7,7 @@ import { Avatar, Badge, Button, Card, cn, EmptyState, Eyebrow, Field, FilterChip
 import { Pagination, SearchBox, useParamSetter } from "@/components/list-toolbar";
 import { ModuleIcon } from "@/components/module-icon";
 import { RecordFieldValue, type MField, type Refs } from "@/components/record-fields";
+import { RemoveModuleButton } from "@/components/superadmin-edit";
 import { useOrg } from "@/components/org-context";
 import { useAction } from "@/components/use-action";
 import { deleteRecords, saveModuleForm, setRecordStatus, toggleModuleFeed } from "@/actions/modules";
@@ -132,6 +133,7 @@ export function ModuleView({
               <Button variant="secondary" trail={<Settings2 className="size-3.5" />}>Configurar</Button>
             </Link>
           )}
+          {superadmin && <RemoveModuleButton id={mod.id} name={mod.name} after="/" asButton />}
           {mod.canEdit && (
             <Button trail={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>
               {mod.singular}
@@ -162,6 +164,7 @@ export function ModuleView({
               <Button variant="secondary" trail={<Settings2 className="size-3.5" />}>Configurar</Button>
             </Link>
           )}
+          {superadmin && <RemoveModuleButton id={mod.id} name={mod.name} after="/" asButton />}
           {mod.canEdit && (
             <Button trail={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>
               {mod.singular}

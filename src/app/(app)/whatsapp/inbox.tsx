@@ -6,7 +6,7 @@ import { AlertCircle, ArrowLeft, Bot, Check, CheckCheck, Clock, MessageCircle, S
 import { Avatar, Badge, Button, Card, EmptyState, Input, Select, Textarea, cn } from "@/components/ui";
 import { useOrg } from "@/components/org-context";
 import { useAction } from "@/components/use-action";
-import { cancelWhatsappMessage, markWhatsappRead, sendWhatsappMessage, setWhatsappBotPaused, transferWhatsappConversation } from "@/actions/whatsapp";
+import { cancelWhatsappMessage, getWhatsappTemplates, markWhatsappRead, sendWhatsappMessage, setWhatsappBotPaused, transferWhatsappConversation } from "@/actions/whatsapp";
 import { dateTime, relative } from "@/lib/format";
 import { formatPhone } from "@/lib/whatsapp/phone";
 
@@ -15,6 +15,17 @@ type Msg = { id: string; out: boolean; body: string; status: string; source: str
 type Current = { id: string; contactId: string | null; ownerId: string | null; deal: { id: string; title: string } | null; lastInboundAt: string | null; messages: Msg[] };
 
 const DAY = 86_400_000;
+
+type Tpl = { name: string; lang: string; category: string; body: string; vars: string[]; named: boolean };
+type TplState = { status: "idle" | "loading" } | { status: "ok"; list: Tpl[] } | { status: "error"; error: string };
+
+/** Texto do modelo com as variáveis preenchidas (vai para o histórico da conversa). */
+function renderTemplate(t: Tpl, values: string[]) {
+  return t.body.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, v: string) => {
+    const i = t.vars.indexOf(v);
+    return i >= 0 && values[i]?.trim() ? values[i].trim() : m;
+  });
+}
 
 function StatusIcon({ status }: { status: string }) {
   if (status === "READ") return <CheckCheck className="size-3.5 text-[var(--accent-2,var(--accent))]" aria-label="Lida" />;
@@ -31,6 +42,31 @@ export function Inbox({ conversations, current, canSend, botEnabled }: { convers
   const { run, pending } = useAction();
   const [text, setText] = useState("");
   const [useTemplate, setUseTemplate] = useState(false);
+  const [tpls, setTpls] = useState<TplState>({ status: "idle" });
+  const [tplIdx, setTplIdx] = useState(-1);
+  const [tplValues, setTplValues] = useState<string[]>([]);
+  const tpl = tpls.status === "ok" ? tpls.list[tplIdx] : undefined;
+
+  const toggleTemplate = (on: boolean) => {
+    setUseTemplate(on);
+    if (!on || tpls.status === "loading" || tpls.status === "ok") return;
+    setTpls({ status: "loading" });
+    getWhatsappTemplates()
+      .then((r) => setTpls(r.ok ? { status: "ok", list: r.templates } : { status: "error", error: r.error }))
+      .catch(() => setTpls({ status: "error", error: "falha de conexão" }));
+  };
+
+  const pickTemplate = (i: number) => {
+    setTplIdx(i);
+    const t = tpls.status === "ok" ? tpls.list[i] : undefined;
+    setTplValues(t ? t.vars.map(() => "") : []);
+    if (t) setText(renderTemplate(t, []));
+  };
+  const setTplValue = (i: number, v: string) => {
+    const next = tplValues.map((x, j) => (j === i ? v : x));
+    setTplValues(next);
+    if (tpl) setText(renderTemplate(tpl, next));
+  };
   const [now, setNow] = useState(() => Date.now());
   const end = useRef<HTMLDivElement>(null);
   const conv = current ? conversations.find((c) => c.id === current.id) : null;
@@ -154,14 +190,43 @@ export function Inbox({ conversations, current, canSend, botEnabled }: { convers
                     <div className="rounded-lg border border-line bg-surface-2 p-2.5 text-xs text-fg-2">
                       <p>O cliente não escreveu nas últimas 24 horas. O WhatsApp só aceita, agora, um <b>modelo de mensagem aprovado</b> na Meta.</p>
                       <label className="mt-1.5 flex items-center gap-2">
-                        <input type="checkbox" checked={useTemplate} onChange={(e) => setUseTemplate(e.target.checked)} className="accent-brand" /> Enviar usando um modelo aprovado
+                        <input type="checkbox" checked={useTemplate} onChange={(e) => toggleTemplate(e.target.checked)} className="accent-brand" /> Enviar usando um modelo aprovado
                       </label>
-                      {useTemplate && (
-                        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                          <Input name="templateName" required placeholder="nome_do_modelo" className="h-9 text-xs" />
-                          <Input name="templateLang" defaultValue="pt_BR" className="h-9 text-xs" />
-                          <Input name="templateParams" placeholder="Valores de {{1}} | {{2}} …" className="h-9 text-xs" />
+                      {useTemplate && tpls.status === "loading" && <p className="mt-2 text-muted">Buscando os modelos aprovados na Meta…</p>}
+                      {useTemplate && tpls.status === "ok" && !tpls.list.length && (
+                        <p className="mt-2 text-err">Nenhum modelo aprovado nesta conta. Crie um no Gerenciador do WhatsApp da Meta e aguarde a aprovação.</p>
+                      )}
+                      {useTemplate && tpls.status === "ok" && tpls.list.length > 0 && (
+                        <div className="mt-2 space-y-2">
+                          <Select aria-label="Modelo" required value={tplIdx < 0 ? "" : String(tplIdx)} onChange={(e) => pickTemplate(e.target.value === "" ? -1 : Number(e.target.value))} className="h-9 text-xs">
+                            <option value="">Escolha um modelo aprovado…</option>
+                            {tpls.list.map((t, i) => <option key={`${t.name}:${t.lang}`} value={i}>{t.name} ({t.lang})</option>)}
+                          </Select>
+                          {tpl && (
+                            <>
+                              <input type="hidden" name="templateName" value={tpl.name} />
+                              <input type="hidden" name="templateLang" value={tpl.lang} />
+                              {tpl.named && <input type="hidden" name="templateNames" value={tpl.vars.join("|")} />}
+                              {tpl.vars.length > 0 && (
+                                <div className="grid gap-2 sm:grid-cols-3">
+                                  {tpl.vars.map((v, i) => (
+                                    <Input key={v} name="templateParam" required value={tplValues[i] ?? ""} onChange={(e) => setTplValue(i, e.target.value)} placeholder={`Valor de {{${v}}}`} className="h-9 text-xs" />
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
+                      )}
+                      {useTemplate && tpls.status === "error" && (
+                        <>
+                          <p className="mt-2 text-err">Não foi possível listar os modelos ({tpls.error}). Informe o nome exatamente como aparece na Meta:</p>
+                          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                            <Input name="templateName" required placeholder="nome_do_modelo" className="h-9 text-xs" />
+                            <Input name="templateLang" defaultValue="pt_BR" placeholder="pt_BR" className="h-9 text-xs" />
+                            <Input name="templateParams" placeholder="Valores de {{1}} | {{2}} …" className="h-9 text-xs" />
+                          </div>
+                        </>
                       )}
                     </div>
                   )}
@@ -181,7 +246,7 @@ export function Inbox({ conversations, current, canSend, botEnabled }: { convers
                       placeholder={!windowOpen && useTemplate ? "Texto do modelo (para o histórico da conversa)" : "Escreva uma mensagem…"}
                       className="min-h-11 flex-1 resize-none"
                     />
-                    <Button loading={pending} disabled={!text.trim() || (!windowOpen && !useTemplate)} aria-label="Enviar"><Send className="size-4" /></Button>
+                    <Button loading={pending} disabled={!text.trim() || (!windowOpen && (!useTemplate || tpls.status === "loading" || (tpls.status === "ok" && !tpl)))} aria-label="Enviar"><Send className="size-4" /></Button>
                   </div>
                 </form>
               )}
