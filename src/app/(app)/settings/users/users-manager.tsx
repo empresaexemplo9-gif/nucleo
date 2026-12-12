@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import { Copy, Link2, UserPlus, X } from "lucide-react";
+import { Copy, Link2, ShieldCheck, UserPlus, X } from "lucide-react";
 import { Avatar, Badge, Button, Card, Field, Input, Modal, Select, Tabs } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toast";
-import { answerAccessRequest, createUserDirect, inviteUser, revokeInvite, updateMember } from "@/actions/settings";
+import { answerAccessRequest, createUserDirect, inviteUser, revokeInvite, setPlatformSuperadmin, updateMember } from "@/actions/settings";
 import { ROLE_INFO, ROLE_ORDER, roleLabel, type Role } from "@/lib/roles";
 
-type M = { id: string; userId: string; name: string; email: string; color: string; role: string; active: boolean; requested: boolean };
+type M = { id: string; userId: string; name: string; email: string; color: string; role: string; active: boolean; requested: boolean; platform: boolean; fixed: boolean };
 
 export function UsersManager({ me, assignable, superadmin, members, invites }: { me: string; assignable: Role[]; superadmin: boolean; members: M[]; invites: { id: string; email: string; role: string; token: string }[] }) {
   const { run, pending } = useAction();
@@ -71,6 +71,21 @@ export function UsersManager({ me, assignable, superadmin, members, invites }: {
                 <p className="text-xs text-muted">{m.email}</p>
               </div>
               {!m.active && <Badge color="var(--err)">Desativado</Badge>}
+              {m.platform && <Badge color="var(--accent)">Superadmin</Badge>}
+              {superadmin && m.userId !== me && !m.fixed && (
+                <Button
+                  size="sm"
+                  variant={m.platform ? "ghost" : "soft"}
+                  trail={<ShieldCheck className="size-3.5" />}
+                  title="Superadmin da plataforma: entra em todas as empresas clientes e adiciona ou remove módulos e itens direto nas páginas"
+                  onClick={() =>
+                    confirm(m.platform ? `Retirar o acesso de superadmin de ${m.name}?` : `Tornar ${m.name} superadmin da plataforma? Ele(a) passa a acessar todas as empresas clientes, como você.`) &&
+                    run(() => setPlatformSuperadmin(m.userId, !m.platform))
+                  }
+                >
+                  {m.platform ? "Retirar superadmin" : "Tornar superadmin"}
+                </Button>
+              )}
               {canEdit(m) ? (
                 <Select className="w-48" value={m.role} onChange={(e) => run(() => updateMember(m.id, { role: e.target.value as never }))}>
                   {m.role === "OWNER" && <option value="OWNER">{roleLabel("OWNER")}</option>}

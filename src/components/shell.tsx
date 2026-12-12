@@ -2,10 +2,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Building2, CalendarCheck, FileSignature, FileText, Check, ChevronsUpDown, KanbanSquare, LogOut, Menu, Moon, Plus, Search, Sun, User, X } from "lucide-react";
+import { Building2, CalendarCheck, FileSignature, FileText, Check, ChevronsUpDown, KanbanSquare, LogOut, Menu, Moon, Pencil, Plus, Search, Sun, User, X } from "lucide-react";
 import { Avatar, Badge, Button, cn } from "./ui";
 import { BrandLockup } from "./brand-lockup";
 import { roleLabel } from "@/lib/roles";
+import type { CrmFeature } from "@/lib/labels";
+import { AddModuleModal, RemoveButton, useCrmFeature, useRemoveModule } from "./superadmin-edit";
 import { DrapSignature } from "./drap-signature";
 import { useOrg } from "./org-context";
 import { ModuleIcon } from "./module-icon";
@@ -76,7 +78,7 @@ function SuperadminBar() {
         {visiting && " — você não faz parte da equipe desta empresa"}
       </span>
       <Link href="/settings" className="underline-offset-2 hover:underline">Identidade visual</Link>
-      <Link href="/settings/modules" className="underline-offset-2 hover:underline">Módulos</Link>
+      <span className="hidden text-[11px] opacity-80 sm:inline">Use “Editar itens e módulos” no menu para adicionar ou remover</span>
     </div>
   );
 }
@@ -93,46 +95,56 @@ function AppFooter() {
   );
 }
 
-type NavItem = { href: string; label: string; badge?: number; dot?: string };
+type NavItem = { href: string; label: string; badge?: number; dot?: string; feature?: CrmFeature; moduleId?: string; hidden?: boolean };
 
 function Sidebar({ orgs, overdue, whatsapp, onClose }: { orgs: { id: string; name: string }[]; overdue: number; whatsapp: number | null; onClose: () => void }) {
   const { org, labels, settings, can, user, role, modules, superadmin } = useOrg();
   const pathname = usePathname();
   const quick = useQuickCreate();
   const [switcher, setSwitcher] = useState(false);
+  // superadmin edita o menu direto aqui: remove itens e módulos e adiciona os que faltam
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
+  const feature = useCrmFeature();
+  const removeModule = useRemoveModule();
+  const edit = superadmin && editing;
+  /** Item do CRM: some quando está fora do plano (no modo de edição aparece apagado, para adicionar de volta). */
+  const f = (key: CrmFeature, item: NavItem): NavItem | false => (settings.modules[key] ? { ...item, feature: key } : edit ? { ...item, feature: key, hidden: true } : false);
   const moduleGroups = new Map<string, NavItem[]>();
-  for (const m of modules) moduleGroups.set(m.group, [...(moduleGroups.get(m.group) ?? []), { href: `/m/${m.key}`, label: m.name, dot: m.color }]);
-  const groups: { title: string; items: (NavItem | false)[] }[] = [
+  for (const m of modules) moduleGroups.set(m.group, [...(moduleGroups.get(m.group) ?? []), { href: `/m/${m.key}`, label: m.name, dot: m.color, moduleId: m.id }]);
+  // no modo de edição sempre há onde adicionar módulos
+  if (edit && !moduleGroups.has("Controle interno")) moduleGroups.set("Controle interno", []);
+  const groups: { title: string; items: (NavItem | false)[]; modules?: boolean }[] = [
     { title: "Visão geral", items: [{ href: "/", label: "Painel" }] },
     {
       title: "Vendas",
       items: [
         { href: "/deals", label: labels.deal.plural },
-        { href: "/activities", label: labels.activity.plural, badge: overdue },
-        settings.modules.products && { href: "/products", label: labels.product.plural },
+        f("activities", { href: "/activities", label: labels.activity.plural, badge: overdue }),
+        f("products", { href: "/products", label: labels.product.plural }),
       ],
     },
     {
       title: "Comercial",
       items: [
-        { href: "/proposals", label: "Propostas" },
-        { href: "/orders", label: "Pedidos" },
-        { href: "/contracts", label: "Contratos" },
+        f("proposals", { href: "/proposals", label: "Propostas" }),
+        f("orders", { href: "/orders", label: "Pedidos" }),
+        f("contracts", { href: "/contracts", label: "Contratos" }),
       ],
     },
     {
       title: "Relacionamento",
       items: [
         { href: "/contacts", label: labels.contact.plural },
-        (whatsapp != null || can("ADMIN")) && { href: "/whatsapp", label: "WhatsApp", badge: whatsapp ?? 0 },
-        settings.modules.companies && { href: "/companies", label: labels.company.plural },
+        (whatsapp != null || can("ADMIN")) && f("whatsapp", { href: "/whatsapp", label: "WhatsApp", badge: whatsapp ?? 0 }),
+        f("companies", { href: "/companies", label: labels.company.plural }),
       ],
     },
-    ...[...moduleGroups.entries()].map(([title, items]) => ({ title, items })),
-    ...(superadmin && !modules.length ? [{ title: "Controle interno", items: [{ href: "/settings/modules", label: "Ativar módulos" }] }] : []),
+    ...[...moduleGroups.entries()].map(([title, items]) => ({ title, items, modules: true })),
+    ...(superadmin && !edit && !modules.length ? [{ title: "Controle interno", items: [{ href: "/settings/modules", label: "Ativar módulos" }] }] : []),
     {
       title: "Análise",
-      items: [{ href: "/reports", label: "Relatórios" }, can("MANAGER") && { href: "/settings", label: "Configurações" }],
+      items: [f("reports", { href: "/reports", label: "Relatórios" }), can("MANAGER") && { href: "/settings", label: "Configurações" }],
     },
   ];
   const isActive = (href: string) =>
@@ -180,42 +192,100 @@ function Sidebar({ orgs, overdue, whatsapp, onClose }: { orgs: { id: string; nam
       )}
 
       <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-4 py-5">
+        {superadmin && (
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            className={cn(
+              "flex w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] border px-2 py-1.5 text-xs font-medium transition",
+              editing ? "border-[var(--accent)] bg-tint text-accent-text" : "border-dashed border-line text-muted hover:border-line-strong hover:text-fg",
+            )}
+          >
+            {editing ? <Check className="size-3.5" /> : <Pencil className="size-3.5" />}
+            {editing ? "Concluir edição do menu" : "Editar itens e módulos"}
+          </button>
+        )}
         {groups.map((g) => {
           const items = g.items.filter(Boolean) as NavItem[];
-          if (!items.length) return null;
+          if (!items.length && !(edit && g.modules)) return null;
           return (
             <div key={g.title}>
-              <p className="eyebrow mb-1.5 px-2 text-[10px]">{g.title}</p>
+              <div className="mb-1.5 flex items-center gap-1 px-2">
+                <p className="eyebrow flex-1 text-[10px]">{g.title}</p>
+                {edit && g.modules && (
+                  <button type="button" onClick={() => setAdding(g.title)} className="inline-flex size-5 items-center justify-center rounded-md text-muted hover:bg-tint hover:text-fg" aria-label={`Adicionar módulo em ${g.title}`} title="Adicionar módulo">
+                    <Plus className="size-3.5" />
+                  </button>
+                )}
+              </div>
               <div className="space-y-px">
                 {items.map((it) => {
+                  if (it.hidden)
+                    return (
+                      <div key={it.href} className="flex items-center gap-3 rounded-[var(--radius-sm)] border border-dashed border-line px-2 py-1.5 text-sm text-muted">
+                        <span className="w-5" />
+                        <span className="flex-1 truncate line-through decoration-1">{it.label}</span>
+                        <button
+                          type="button"
+                          disabled={feature.pending}
+                          onClick={() => feature.toggle(it.feature!, true, it.label)}
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent-text hover:bg-tint"
+                        >
+                          <Plus className="size-3" /> Adicionar
+                        </button>
+                      </div>
+                    );
                   n += 1;
                   const active = isActive(it.href);
+                  const removable = edit && (it.feature || it.moduleId);
                   return (
-                    <Link
-                      key={it.href}
-                      href={it.href}
-                      className={cn(
-                        "group relative flex items-center gap-3 rounded-[var(--radius-sm)] px-2 py-2 text-sm transition duration-300",
-                        active ? "bg-[var(--nav-active-bg,var(--surface-1))] text-[var(--nav-active-fg,var(--text))] [box-shadow:var(--nav-active-shadow,0_0_0_1px_var(--line),0_8px_20px_-14px_var(--shadow))]" : "text-fg-2 hover:bg-tint hover:text-fg",
+                    <div key={it.href} className="relative flex items-center">
+                      <Link
+                        href={it.href}
+                        className={cn(
+                          "group relative flex min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-sm)] px-2 py-2 text-sm transition duration-300",
+                          active ? "bg-[var(--nav-active-bg,var(--surface-1))] text-[var(--nav-active-fg,var(--text))] [box-shadow:var(--nav-active-shadow,0_0_0_1px_var(--line),0_8px_20px_-14px_var(--shadow))]" : "text-fg-2 hover:bg-tint hover:text-fg",
+                        )}
+                      >
+                        <span className={cn("w-5 font-mono text-[10.5px] tabular-nums", active ? "text-[var(--nav-active-num,var(--accent-text))]" : "text-muted")}>{String(n).padStart(2, "0")}</span>
+                        <span className="flex-1 truncate">{it.label}</span>
+                        {it.dot && !active && <span className="size-1.5 rounded-full opacity-70" style={{ background: it.dot }} />}
+                        {active && <span className="size-1.5 rounded-full bg-[var(--nav-active-num,var(--accent))]" />}
+                        {!!it.badge && (
+                          <span className="rounded-[6px] border border-[color-mix(in_oklab,var(--err)_40%,transparent)] bg-[color-mix(in_oklab,var(--err)_10%,transparent)] px-1.5 font-mono text-[10px] text-err">
+                            {String(it.badge).padStart(2, "0")}
+                          </span>
+                        )}
+                      </Link>
+                      {removable && (
+                        <RemoveButton
+                          label={it.label}
+                          className="ml-1"
+                          onClick={() =>
+                            it.moduleId
+                              ? removeModule.remove({ id: it.moduleId, name: it.label }, pathname.startsWith(it.href) ? "/" : undefined)
+                              : feature.toggle(it.feature!, false, it.label)
+                          }
+                        />
                       )}
-                    >
-                      <span className={cn("w-5 font-mono text-[10.5px] tabular-nums", active ? "text-[var(--nav-active-num,var(--accent-text))]" : "text-muted")}>{String(n).padStart(2, "0")}</span>
-                      <span className="flex-1 truncate">{it.label}</span>
-                      {it.dot && !active && <span className="size-1.5 rounded-full opacity-70" style={{ background: it.dot }} />}
-                      {active && <span className="size-1.5 rounded-full bg-[var(--nav-active-num,var(--accent))]" />}
-                      {!!it.badge && (
-                        <span className="rounded-[6px] border border-[color-mix(in_oklab,var(--err)_40%,transparent)] bg-[color-mix(in_oklab,var(--err)_10%,transparent)] px-1.5 font-mono text-[10px] text-err">
-                          {String(it.badge).padStart(2, "0")}
-                        </span>
-                      )}
-                    </Link>
+                    </div>
                   );
                 })}
+                {edit && g.modules && (
+                  <button
+                    type="button"
+                    onClick={() => setAdding(g.title)}
+                    className="flex w-full items-center gap-3 rounded-[var(--radius-sm)] border border-dashed border-line px-2 py-1.5 text-left text-xs font-medium text-muted transition hover:border-line-strong hover:text-fg"
+                  >
+                    <Plus className="size-3.5" /> Adicionar módulo
+                  </button>
+                )}
               </div>
             </div>
           );
         })}
       </nav>
+      {superadmin && <AddModuleModal open={adding != null} onClose={() => setAdding(null)} group={adding ?? undefined} />}
 
       <div className="border-t border-line p-4">
         <Link href="/settings/profile" className="flex items-center gap-3 rounded-[10px] p-1.5 transition hover:bg-tint">
@@ -231,7 +301,7 @@ function Sidebar({ orgs, overdue, whatsapp, onClose }: { orgs: { id: string; nam
 }
 
 function Topbar({ onMenu, initialDark, fixedMode }: { onMenu: () => void; initialDark: boolean; fixedMode: boolean }) {
-  const { user, labels, can, modules } = useOrg();
+  const { user, labels, can, modules, settings } = useOrg();
   const quick = useQuickCreate();
   const [menu, setMenu] = useState<"new" | "user" | null>(null);
   const [dark, setDark] = useState(initialDark);
@@ -320,13 +390,13 @@ function Topbar({ onMenu, initialDark, fixedMode }: { onMenu: () => void; initia
                     </span>
                   </button>
                 ))}
-                <p className="eyebrow mt-1 border-t border-line px-2.5 pb-1.5 pt-2.5 text-[10px]">Comercial</p>
+                {(settings.modules.proposals || settings.modules.contracts) && <p className="eyebrow mt-1 border-t border-line px-2.5 pb-1.5 pt-2.5 text-[10px]">Comercial</p>}
                 {(
                   [
-                    ["/proposals/new", "Proposta", FileText, "Itens do catálogo com aceite online"],
-                    ["/contracts/new", "Contrato", FileSignature, "Assinatura com selfie e na tela"],
+                    ["/proposals/new", "Proposta", FileText, "Itens do catálogo com aceite online", settings.modules.proposals],
+                    ["/contracts/new", "Contrato", FileSignature, "Assinatura com selfie e na tela", settings.modules.contracts],
                   ] as const
-                ).map(([href, l, I, d]) => (
+                ).filter((x) => x[4]).map(([href, l, I, d]) => (
                   <Link key={href} href={href} onClick={() => setMenu(null)} className="flex w-full items-center gap-3 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition hover:bg-tint">
                     <span className="w-5" />
                     <I className="size-4 text-accent-text" />
