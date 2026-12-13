@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useActionState } from "react";
-import { acceptInvite, login, register } from "@/actions/auth";
+import { acceptInvite, login, register, requestPasswordReset, resetPassword } from "@/actions/auth";
 import { Button, Field, Input, Select } from "@/components/ui";
 
 function NoticeBox({ notice }: { notice?: string }) {
@@ -14,7 +14,7 @@ function ErrorBox({ error }: { error?: string }) {
   return <div className="animate-in rounded-[var(--radius-sm)] border border-[color-mix(in_oklab,var(--err)_40%,transparent)] bg-[color-mix(in_oklab,var(--err)_8%,transparent)] px-3 py-2.5 text-sm text-err">{error}</div>;
 }
 
-export function LoginForm({ next, org, allowSignup }: { next?: string; org?: string | null; allowSignup: boolean }) {
+export function LoginForm({ next, org, allowSignup, notice }: { next?: string; org?: string | null; allowSignup: boolean; notice?: string }) {
   const [state, action, pending] = useActionState(login, undefined);
   return (
     <form action={action} className="space-y-4">
@@ -26,8 +26,13 @@ export function LoginForm({ next, org, allowSignup }: { next?: string; org?: str
       <Field label="Senha">
         <Input name="password" type="password" autoComplete="current-password" required placeholder="••••••••" className="h-11" />
       </Field>
+      <p className="-mt-1 text-right text-sm">
+        <Link href={org ? `/forgot?org=${org}` : "/forgot"} className="font-medium text-accent-text underline-offset-4 hover:underline">
+          Esqueci minha senha
+        </Link>
+      </p>
       <ErrorBox error={state?.error} />
-      <NoticeBox notice={state?.notice} />
+      <NoticeBox notice={state?.notice ?? (state?.error ? undefined : notice)} />
       <Button size="lg" trail className="w-full justify-between" loading={pending}>Entrar</Button>
       {allowSignup && (
         <p className="text-center text-sm text-muted">
@@ -104,6 +109,45 @@ export function InviteForm({ token, email, existing }: { token: string; email: s
       <ErrorBox error={state?.error} />
       <NoticeBox notice={state?.notice} />
       <Button size="lg" trail className="w-full justify-between" loading={pending}>Aceitar convite</Button>
+    </form>
+  );
+}
+
+export function ForgotForm({ org }: { org?: string | null }) {
+  const [state, action, pending] = useActionState(requestPasswordReset, undefined);
+  return (
+    <form action={action} className="space-y-4">
+      <Field label="E-mail da sua conta">
+        <Input name="email" type="email" autoComplete="email" required autoFocus placeholder="voce@empresa.com" className="h-11" />
+      </Field>
+      <ErrorBox error={state?.error} />
+      <NoticeBox notice={state?.notice} />
+      <Button size="lg" trail className="w-full justify-between" loading={pending}>Enviar link</Button>
+      <p className="text-center text-sm text-muted">
+        <Link href={org ? `/login?org=${org}` : "/login"} className="font-medium text-accent-text underline-offset-4 hover:underline">
+          Voltar para o login
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+export function ResetForm({ token, email }: { token: string; email: string }) {
+  const [state, action, pending] = useActionState(resetPassword, undefined);
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="token" value={token} />
+      <Field label="E-mail">
+        <Input value={email} disabled readOnly autoComplete="username" />
+      </Field>
+      <Field label="Nova senha" hint="Mínimo de 8 caracteres">
+        <Input name="password" type="password" required minLength={8} autoComplete="new-password" autoFocus className="h-11" />
+      </Field>
+      <Field label="Repita a nova senha">
+        <Input name="confirm" type="password" required minLength={8} autoComplete="new-password" className="h-11" />
+      </Field>
+      <ErrorBox error={state?.error} />
+      <Button size="lg" trail className="w-full justify-between" loading={pending}>Salvar nova senha</Button>
     </form>
   );
 }

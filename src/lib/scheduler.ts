@@ -1,3 +1,4 @@
+import { purgeExpiredTrash } from "./trash";
 import "server-only";
 import type { Automation } from "@prisma/client";
 import { db } from "./db";
@@ -152,6 +153,8 @@ export async function runAll() {
   for (const { orgId } of orgs) fired += await runScheduled(orgId);
   await db.organization.updateMany({ where: { id: { in: orgs.map((o) => o.orgId) } }, data: { automationTickAt: new Date() } });
   const queue = await dispatchDue();
+  // lixeira: o que passou do prazo de restauração é removido de vez
+  await purgeExpiredTrash();
   // limpeza: o controle de disparo único só precisa cobrir o período de tolerância (aniversários: o ano)
   await db.automationRun.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 400 * DAY) } } });
   return { orgs: orgs.length, fired, ...queue };

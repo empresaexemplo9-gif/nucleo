@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import type { EntityType, FieldType, Role, StageType } from "@prisma/client";
 import { db } from "@/lib/db";
-import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager } from "@/lib/auth";
-import { assignableRoles, roleLabel } from "@/lib/roles";
+import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager, startSession } from "@/lib/auth";
+import { createResetToken, RESET_TTL_MINUTES } from "@/lib/password-reset";
+import { purgeFromTrash, restoreFromTrash } from "@/lib/trash";
+import { audit } from "@/lib/audit";
+import { assignableRoles, roleLabel, ROLE_INFO } from "@/lib/roles";
 import { cleanChecklist } from "@/lib/checklist";
-import { isSuperadminEmail, SUPERADMIN_ONLY } from "@/lib/superadmin";
+import { isSuperadminEmail, SUPERADMIN_ONLY, isSuperadminUser } from "@/lib/superadmin";
 import { slugify } from "@/lib/format";
 import { CRM_FEATURES, DEFAULT_LABELS, type Labels, type OrgSettings } from "@/lib/labels";
 import { RADII, SANS_FONTS, SERIF_FONTS, SURFACES } from "@/lib/theme-options";
@@ -175,8 +178,13 @@ export async function createPipeline(name: string): Promise<ActionResult> {
 export async function updatePipeline(id: string, data: { name?: string; isDefault?: boolean }): Promise<ActionResult> {
   try {
     const ctx = await requireRole("ADMIN");
-    if (data.isDefault) await db.pipeline.updateMany({ where: { orgId: ctx.org.id }, data: { isDefault: false } });
-    await db.pipeline.updateMany({ where: { id, orgId: ctx.org.id }, data });
+    // só os campos previstos: o objeto vem do navegador e poderia trazer orgId ou qualquer outra coluna
+    const patch: { name?: string; isDefault?: true } = {};
+    if (typeof data?.name === "string" && data.name.trim()) patch.name = data.name.trim().slice(0, 120);
+    if (data?.isDefault === true) patch.isDefault = true;
+    if (!(await db.pipeline.findFirst({ where: { id, orgId: ctx.org.id }, select: { id: true } }))) return { ok: false, error: "Funil não encontrado" };
+    if (patch.isDefault) await db.pipeline.updateMany({ where: { orgId: ctx.org.id }, data: { isDefault: false } });
+    await db.pipeline.updateMany({ where: { id, orgId: ctx.org.id }, data: patch });
     return done();
   } catch (e) {
     return fail(e);
@@ -392,9 +400,17 @@ export async function updateMember(id: string, data: { role?: Role; active?: boo
     if (!m) return { ok: false, error: "Usuário não encontrado" };
     if (m.userId === ctx.user.id) return { ok: false, error: "Você não pode alterar o próprio acesso" };
     // só altera quem está abaixo na hierarquia, e só para perfis que pode criar
-    const denied = roleDenied(ctx, m.role) ?? (data.role ? roleDenied(ctx, data.role) : null);
+    // só perfil e ativo/inativo: o objeto vem do navegador e poderia trazer orgId, userId ou outra coluna
+    const patch: { role?: Role; active?: boolean } = {};
+    if (data?.role !== undefined) {
+      if (!Object.keys(ROLE_INFO).includes(data.role)) return { ok: false, error: "Perfil inválido" };
+      patch.role = data.role;
+    }
+    if (typeof data?.active === "boolean") patch.active = data.active;
+    const denied = roleDenied(ctx, m.role) ?? (patch.role ? roleDenied(ctx, patch.role) : null);
     if (denied) return { ok: false, error: denied };
-    await db.membership.update({ where: { id }, data });
+    const updated = await db.membership.update({ where: { id }, data: patch, include: { user: { select: { name: true } } } });
+    await audit(ctx, { action: "MEMBER_UPDATE", entity: "MEMBER", entityId: m.userId, label: updated.user.name, data: { de: { perfil: m.role, ativo: m.active }, para: { perfil: updated.role, ativo: updated.active } } });
     return done("Usuário atualizado");
   } catch (e) {
     return fail(e);
@@ -413,7 +429,35 @@ export async function setPlatformSuperadmin(userId: string, on: boolean): Promis
     if (!user) return { ok: false, error: "Usuário não encontrado" };
     if (!on && isSuperadminEmail(user.email)) return { ok: false, error: "Esta conta é superadmin fixa da plataforma." };
     await db.user.update({ where: { id: userId }, data: { superadmin: on } });
+    await audit(ctx, { action: "SUPERADMIN", entity: "MEMBER", entityId: userId, label: user.name, data: { superadmin: on } });
     return done(on ? `${user.name} agora é superadmin da plataforma` : `${user.name} deixou de ser superadmin`);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * Gera um link de redefinição de senha para um membro da equipe (para quem esqueceu a senha e a instalação
+ * não envia e-mails, ou não tem mais acesso ao e-mail). Quem gera entrega o link à pessoa.
+ * Como a senha vale para a conta inteira, uma empresa só pode gerar o link de quem participa apenas dela:
+ * senão o gestor de uma empresa assumiria o acesso da pessoa nas outras.
+ */
+export async function createPasswordResetLink(membershipId: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireUserManager();
+    const m = await db.membership.findFirst({ where: { id: membershipId, orgId: ctx.org.id }, include: { user: { include: { memberships: { select: { orgId: true } } } } } });
+    if (!m) return { ok: false, error: "Usuário não encontrado" };
+    if (m.userId === ctx.user.id) return { ok: false, error: "Para trocar a própria senha, use Ajustes → Meu perfil" };
+    const denied = roleDenied(ctx, m.role);
+    if (denied) return { ok: false, error: denied };
+    if (!ctx.superadmin) {
+      if (isSuperadminUser(m.user)) return { ok: false, error: SUPERADMIN_ONLY };
+      if (m.user.memberships.some((x) => x.orgId !== ctx.org.id))
+        return { ok: false, error: "Esta pessoa também participa de outra empresa. Ela mesma deve redefinir a senha em “Esqueci minha senha”, na tela de login." };
+    }
+    const token = await createResetToken(m.userId, ctx.user.id);
+    await audit(ctx, { action: "PASSWORD_RESET_LINK", entity: "MEMBER", entityId: m.userId, label: m.user.name });
+    return { ok: true, id: token, message: `Link copiado. Vale por ${RESET_TTL_MINUTES} minutos e só pode ser usado uma vez.` };
   } catch (e) {
     return fail(e);
   }
@@ -574,7 +618,7 @@ export async function updateProfile(fd: FormData): Promise<ActionResult> {
     const name = str(fd, "name");
     const current = str(fd, "currentPassword");
     const next = str(fd, "newPassword");
-    const data: { name?: string; avatarColor?: string; phone?: string | null; passwordHash?: string } = {};
+    const data: { name?: string; avatarColor?: string; phone?: string | null; passwordHash?: string; passwordChangedAt?: Date } = {};
     if (name) data.name = name;
     data.avatarColor = str(fd, "avatarColor") ?? undefined;
     data.phone = str(fd, "phone");
@@ -583,9 +627,36 @@ export async function updateProfile(fd: FormData): Promise<ActionResult> {
       const user = await db.user.findUniqueOrThrow({ where: { id: ctx.user.id } });
       if (!current || !(await checkPassword(current, user.passwordHash))) return { ok: false, error: "Senha atual incorreta" };
       data.passwordHash = await hashPassword(next);
+      // encerra as sessões abertas em outros aparelhos; esta é renovada logo abaixo
+      data.passwordChangedAt = new Date();
     }
     await db.user.update({ where: { id: ctx.user.id }, data });
+    if (data.passwordChangedAt) await startSession(ctx.user.id, ctx.org.id);
     return done("Perfil atualizado");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ------------------------- Lixeira ------------------------- */
+
+/** Restaura um registro excluído (gestores e acima). */
+export async function restoreTrashItem(id: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("MANAGER");
+    const r = await restoreFromTrash(ctx, id);
+    return done(`“${r.label}” restaurado`);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Exclui de vez, sem volta (administradores e acima). */
+export async function purgeTrashItem(id: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("ADMIN");
+    const label = await purgeFromTrash(ctx, id);
+    return done(`“${label}” excluído definitivamente`);
   } catch (e) {
     return fail(e);
   }

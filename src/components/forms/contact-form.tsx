@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { useRef, useState } from "react";
 import { saveContact } from "@/actions/crm";
 import { Button, Field, Input, Select } from "../ui";
 import { EntityPicker, MemberSelect, TagInput, type Option } from "../pickers";
@@ -27,15 +29,54 @@ export type ContactFormValues = {
 export function ContactForm({ contact, defaults, onDone }: { contact?: ContactFormValues; defaults?: { company?: Option | null }; onDone: (id?: string) => void }) {
   const { labels, user } = useOrg();
   const { pending, run } = useAction();
+  // cadastros parecidos encontrados ao criar: a pessoa abre o existente ou confirma que quer outro
+  const [similar, setSimilar] = useState<{ id: string; name: string; detail: string }[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
+  const force = useRef(false);
   return (
     <form
+      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
-        run(() => saveContact(contact?.id ?? null, fd), { onSuccess: (r) => onDone(r.id) });
+        if (force.current) fd.set("allowDuplicate", "1");
+        force.current = false;
+        run(
+          async () => {
+            const r = await saveContact(contact?.id ?? null, fd);
+            setSimilar(!r.ok && r.duplicates ? r.duplicates : []);
+            return r;
+          },
+          { onSuccess: (r) => onDone(r.id) },
+        );
       }}
       className="space-y-4"
     >
+      {similar.length > 0 && (
+        <div role="alert" className="rounded-[var(--radius-sm)] border border-[color-mix(in_oklab,var(--warn)_45%,transparent)] bg-[color-mix(in_oklab,var(--warn)_8%,transparent)] p-3 text-sm">
+          <p className="font-medium">Parece que esta pessoa já está cadastrada</p>
+          <ul className="mt-1.5 space-y-1">
+            {similar.map((s) => (
+              <li key={s.id}>
+                <Link href={`/contacts/${s.id}`} className="font-medium text-accent-text underline-offset-4 hover:underline" onClick={() => onDone()}>
+                  {s.name}
+                </Link>
+                {s.detail && <span className="text-muted"> · {s.detail}</span>}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="mt-2 text-xs font-medium text-muted underline underline-offset-4 hover:text-fg"
+            onClick={() => {
+              force.current = true;
+              formRef.current?.requestSubmit();
+            }}
+          >
+            É outra pessoa: criar mesmo assim
+          </button>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome *" className="sm:col-span-2">
           <Input name="name" required autoFocus defaultValue={contact?.name} />

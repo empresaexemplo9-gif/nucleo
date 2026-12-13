@@ -1,3 +1,5 @@
+import { utcToLocal } from "./zoned";
+
 let TZ = "America/Sao_Paulo";
 /** Fuso da organização: usado igualmente no servidor e no navegador para evitar divergências. */
 export function setTimeZone(tz: string) {
@@ -53,16 +55,16 @@ export function initials(name: string) {
     .join("") || "?";
 }
 
+/** Valor de <input type="date">: o dia no fuso da empresa. */
 export function toDateInput(d: Date | string | null | undefined) {
   if (!d) return "";
-  const x = new Date(d);
-  return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return dayKey(d);
 }
 
+/** Valor de <input type="datetime-local">: data e hora no fuso da empresa (o mesmo usado ao gravar). */
 export function toDateTimeInput(d: Date | string | null | undefined) {
   if (!d) return "";
-  const x = new Date(d);
-  return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return utcToLocal(new Date(d), TZ);
 }
 
 export function slugify(s: string) {

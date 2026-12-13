@@ -107,6 +107,8 @@ model Organization {
   whatsappAccount   WhatsappAccount?
   conversations     WhatsappConversation[]
   whatsappMessages  WhatsappMessage[]
+  auditLogs         AuditLog[]
+  trashItems        TrashItem[]
 }
 
 model User {
@@ -118,9 +120,12 @@ model User {
   phone        String?
   /// Superadmin da plataforma (além dos e-mails fixos em SUPERADMIN_EMAILS): entra em qualquer empresa e implanta módulos
   superadmin   Boolean  @default(false)
+  /// Última troca de senha: sessões emitidas antes deste instante deixam de valer
+  passwordChangedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  passwordResets  PasswordReset[]
   memberships     Membership[]
   ownedDeals      Deal[]          @relation("DealOwner")
   ownedContacts   Contact[]       @relation("ContactOwner")
@@ -134,6 +139,22 @@ model User {
   createdRecords  ModuleRecord[]  @relation("RecordCreator")
   proposals       Proposal[]      @relation("ProposalOwner")
   notifications   Notification[]
+}
+
+/// Pedido de redefinição de senha: guarda só o hash do token, vale por tempo curto e uma única vez
+model PasswordReset {
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  /// Quem gerou o link pela tela de usuários (vazio quando foi o próprio usuário, por e-mail)
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model Membership {
@@ -941,4 +962,48 @@ model WhatsappMessage {
 
   @@index([conversationId, createdAt])
   @@index([status, scheduledAt])
+}
+
+/// Registro de auditoria: quem fez o quê e quando (exclusões, restaurações, exportações, mudanças de acesso).
+/// O nome do usuário é gravado junto para o histórico continuar legível se a conta for removida.
+model AuditLog {
+  id        String       @id @default(cuid())
+  orgId     String
+  userId    String?
+  userName  String?
+  /// DELETE, RESTORE, PURGE, EXPORT, MEMBER_UPDATE, PASSWORD_RESET_LINK, SUPERADMIN…
+  action    String
+  /// DEAL, CONTACT, COMPANY, RECORD, MEMBER, EXPORT…
+  entity    String
+  entityId  String?
+  /// Nome legível do registro afetado
+  label     String?
+  data      Json?
+  ip        String?
+  createdAt DateTime     @default(now())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+}
+
+/// Lixeira: instantâneo do registro excluído e do que seria apagado junto (atividades, notas, histórico…).
+/// Fica disponível para restauração até `expiresAt`; depois é removido de vez pelo agendador.
+model TrashItem {
+  id            String       @id @default(cuid())
+  orgId         String
+  /// DEAL, CONTACT, COMPANY ou RECORD
+  entity        String
+  entityId      String
+  label         String
+  /// Detalhe para identificar na lista (empresa, valor, módulo…)
+  detail        String?
+  snapshot      Json
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime     @default(now())
+  expiresAt     DateTime
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, deletedAt])
+  @@index([expiresAt])
 }

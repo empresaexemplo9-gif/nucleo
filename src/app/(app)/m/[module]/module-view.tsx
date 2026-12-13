@@ -219,7 +219,7 @@ export function ModuleView({
       {ids.length > 0 && (
         <div className="card-drap mb-3 flex items-center gap-3 px-3 py-2 text-sm">
           <b>{ids.length} selecionado(s)</b>
-          <Button size="sm" variant="danger" loading={pending} onClick={() => confirm("Excluir os registros selecionados?") && run(() => deleteRecords(ids), { onSuccess: () => setSel(new Set()) })}>
+          <Button size="sm" variant="danger" loading={pending} onClick={() => confirm("Excluir os registros selecionados? Vão para a lixeira e podem ser restaurados por 30 dias.") && run(() => deleteRecords(ids), { onSuccess: () => setSel(new Set()) })}>
             <Trash2 className="size-3.5" /> Excluir
           </Button>
         </div>

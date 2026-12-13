@@ -3,7 +3,8 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useToast } from "./toast";
 
-export type ActionResult = { ok: true; id?: string; message?: string } | { ok: false; error: string };
+/** `duplicates`: cadastros parecidos encontrados ao criar (a tela oferece abrir o existente ou criar mesmo assim). */
+export type ActionResult = { ok: true; id?: string; message?: string } | { ok: false; error: string; duplicates?: { id: string; name: string; detail: string }[] };
 
 /** Executa uma Server Action com feedback (toast) e atualização da tela. */
 export function useAction() {

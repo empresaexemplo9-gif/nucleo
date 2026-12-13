@@ -1,3 +1,4 @@
+import { dayStartUtc, zoned } from "@/lib/zoned";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -32,17 +33,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const ctx = await requireContext();
   const sp = await searchParams;
   const period = (sp.period && sp.period in PERIODS ? sp.period : "month") as Period;
-  const { from, to } = periodRange(period);
-  const prev = previousRange(period);
+  const { from, to } = periodRange(period, ctx.org.timezone);
+  const prev = previousRange(period, ctx.org.timezone);
   const orgId = ctx.org.id;
   const scope = ownerScope(ctx);
   const base = { orgId, ...scope };
   const fmt = (v: number, c = false) => money(v, ctx.org.currency, ctx.org.locale, c);
   const now = new Date();
-  const dayStart = new Date(now);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(dayStart.getTime() + 86400000);
-  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  // "hoje" e o mês da meta seguem o fuso da empresa, não o do servidor
+  const dayStart = dayStartUtc(now, ctx.org.timezone);
+  const dayEnd = dayStartUtc(now, ctx.org.timezone, 1);
+  const ym = zoned(now, ctx.org.timezone).key.slice(0, 7);
 
   const [openDeals, won, lost, created, prevWon, prevLost, prevCreated, monthly, series, pipeline, overdue, todayCount, upcoming, goal, sellers, hot] =
     await Promise.all([
@@ -53,8 +54,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       db.deal.findMany({ where: { ...base, status: "WON", closedAt: { gte: prev.from, lt: prev.to } }, select: { value: true } }),
       db.deal.count({ where: { ...base, status: "LOST", closedAt: { gte: prev.from, lt: prev.to } } }),
       db.deal.count({ where: { ...base, createdAt: { gte: prev.from, lt: prev.to } } }),
-      wonByMonth(base, 6),
-      monthlySeries(base, 6),
+      wonByMonth(base, 6, ctx.org.timezone),
+      monthlySeries(base, 6, ctx.org.timezone),
       db.pipeline.findFirst({ where: { orgId, isDefault: true }, include: { stages: { where: { type: "OPEN" }, orderBy: { position: "asc" } } } }),
       db.activity.count({ where: { orgId, assigneeId: ctx.user.id, done: false, dueAt: { lt: now } } }),
       db.activity.count({ where: { orgId, assigneeId: ctx.user.id, done: false, dueAt: { gte: dayStart, lt: dayEnd } } }),

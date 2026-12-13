@@ -115,7 +115,7 @@ function Sidebar({ orgs, overdue, whatsapp, onClose }: { orgs: { id: string; nam
   // no modo de edição sempre há onde adicionar módulos
   if (edit && !moduleGroups.has("Controle interno")) moduleGroups.set("Controle interno", []);
   const groups: { title: string; items: (NavItem | false)[]; modules?: boolean }[] = [
-    { title: "Visão geral", items: [{ href: "/", label: "Painel" }] },
+    { title: "Visão geral", items: [{ href: "/", label: "Painel" }, { href: "/today", label: "Meu dia" }] },
     {
       title: "Vendas",
       items: [

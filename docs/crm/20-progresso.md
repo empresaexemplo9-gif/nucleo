@@ -1,0 +1,139 @@
+# 20 · Progresso
+
+Registro do que foi feito e de como foi verificado. Mais recente primeiro.
+
+## 13/12/2026 — Rodada 7: contatos duplicados e mesclagem
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-012 | Ao cadastrar um contato com telefone ou e-mail já existente, o formulário avisa, mostra o cadastro existente e oferece "criar mesmo assim". O telefone é comparado com tolerância a máscara, DDI e nono dígito | Unidade; integração; navegador: aviso exibido, nada criado até confirmar |
+| T-012 | Tela *Contatos → Duplicados* (gestores): grupos com o mesmo telefone ou e-mail, com sugestão de qual manter | Navegador a 1400 px e 390 px |
+| T-012 | Mesclagem: negócios, atividades, notas, histórico, registros (inclusive o campo de contato dentro do registro), propostas, pedidos, contratos e conversas passam para o contato mantido; campos vazios são preenchidos e etiquetas somadas. Os descartados vão para a lixeira e a auditoria guarda o que cada um tinha | Integração (inclusive vendedor e outra empresa recusados, e desfazer pela lixeira); navegador |
+| T-011 (parte) | Importação CSV não recria quem já existe nem linhas repetidas no próprio arquivo, e informa quantos foram ignorados | Integração: importar o mesmo arquivo duas vezes cria 0 na segunda |
+
+Deploy do commit `cdf1823` (LGPD) e os dois jobs do GitHub: concluídos com sucesso.
+
+**Não testado:** desempenho da tela de duplicados com dezenas de milhares de contatos (ela lê até 20 mil e agrupa em memória).
+
+**Limites:** o aviso de duplicado vale para o formulário de contato; criar um contato só pelo nome dentro do formulário de negócio não passa por ele. Empresas duplicadas (mesmo CNPJ) ainda não são tratadas (T-059).
+
+**Não mudou o banco.**
+
+## 13/12/2026 — Rodada 6: dados pessoais (LGPD)
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-003 | Exportação de tudo o que a empresa guarda sobre um contato (cadastro, negócios, atividades, notas, conversas do WhatsApp, registros, propostas, contratos), em JSON. Só administradores | Integração; navegador: download com as 9 seções; gestora recebe 403 |
+| T-003 | Exclusão definitiva dos dados pessoais de um contato: cadastro, conversas e mensagens (inclusive conversa do mesmo número sem vínculo), atividades, notas, histórico e a cópia na lixeira. Negócios, propostas, contratos e registros ficam sem o vínculo, e a quantidade é informada | Integração (3 testes, incluindo outra empresa com o mesmo número intacta); navegador: contato apagado, nada na lixeira, auditoria registrada sem o nome |
+| T-003 | Botões na ficha do contato, visíveis só para administradores | Navegador |
+
+**Parte não entregue de T-003:** exclusão da própria conta de usuário (exige decidir o destino dos registros de que a pessoa é dona e impedir que a empresa fique sem proprietário). Registrada como T-057.
+
+**Limites a conhecer:** negócios, notas de negócios e registros de módulos podem conter o nome da pessoa em texto livre, e isso não é apagado automaticamente; o texto da página pública `/exclusao-de-dados` não foi alterado e deve ser revisto por um advogado.
+
+**Não mudou o banco.**
+
+## 13/12/2026 — Rodada 5: teste de isolamento, lixeira, auditoria e correções da revisão
+
+**Revisão crítica independente das rodadas 3 e 4.** Nenhum defeito crítico; onze achados, todos conferidos. Corrigidos nesta rodada:
+
+| Achado | Correção | Verificação |
+|---|---|---|
+| A repetição apagava o CPF/CNPJ no cadastro de câmbio (a chave "documento" era zerada em qualquer módulo) | Lista de campos a zerar passou a ser por modelo de módulo (`RECUR_RESET`); módulos criados do zero não têm nada zerado | Teste de unidade confere cada campo contra o modelo |
+| O dia âncora da repetição ignorava uma data de vencimento editada à mão | `recurrenceAnchor`: a âncora só vale enquanto for coerente com o vencimento atual | Teste de unidade |
+| O descadastro do WhatsApp deixou de reconhecer "pare de enviar mensagens" e "sair por favor" | Regra em `src/lib/whatsapp/opt-out.ts`: só "cancelar" é tratado como ambíguo | Teste de unidade com 20 frases |
+| CSV: telefone "+55 11…" ganhava apóstrofo; etiquetas em lista não eram protegidas | Proteção aplicada a listas; números e telefones ficam intactos; a importação remove o apóstrofo | Teste de unidade |
+| "Meu dia": totais limitados a 15; botão de concluir aparecia para quem não pode concluir | Totais contados à parte; botão só para quem tem permissão | Leitura de código e build |
+| Estoque: reativar pedido baixava produto cujo controle foi ligado depois da venda | Só produtos que o pedido já movimentou | Leitura de código |
+| Contrato: consulta fora da transação enquanto a trava de numeração estava presa | `contractVars` usa o cliente da transação | Leitura de código |
+| Repetição: gravação com dados lidos antes da trava | Usa os dados lidos dentro da trava | Leitura de código |
+
+Achados registrados e não corrigidos: a limpeza de mensagens presas em "enviando" usa o horário agendado, não o de início do envio (corrige-se sozinha, efeito é um status errado por instantes); no "Meu dia", atividade em negócio de colega pode levar a uma ficha que o vendedor restrito não abre.
+
+**Implementado**
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-006 | Testes de integração que chamam as ações de servidor com sessão simulada, contra banco local (`npm run test:integration`). Cobrem isolamento entre empresas e posse dos registros, com controles positivos | 8 testes passam. Teste de mutação: desligar uma validação de `src/lib/tenant.ts` fez o teste falhar |
+| — | **Defeito encontrado pelo teste:** editar um negócio sem enviar o campo de responsável deixava o negócio sem dono | Corrigido em `updateDeal`; coberto pelo teste |
+| T-004 | Lixeira: excluir negócio, contato, empresa ou registro guarda um instantâneo (com atividades, notas, histórico, produtos, checklist) por 30 dias; restaurar recria tudo e religa o que ficou solto | 7 testes de integração (incluindo etapa removida depois da exclusão, vínculo refeito com outro registro e anexos); navegador: excluir, ver na lixeira, restaurar com contagens idênticas |
+| T-004 | Registro de auditoria: exclusões, restaurações, exclusões definitivas, exportações, mudanças de acesso, links de senha e concessão de superadmin | Testes de integração e navegador (tela `/settings/audit`) |
+| T-004 | Telas *Ajustes → Lixeira* (gestores) e *Ajustes → Auditoria* (administradores); limpeza automática pelo agendador | Navegador a 1400 px e 390 px, sem erros; teste de fumaça com 225 rotas, 0 problemas |
+| T-010 | A esteira do GitHub passou a rodar os testes de integração contra um Postgres descartável | Primeira execução (commit `18a878b`) concluída com sucesso nos dois jobs; deploy de produção do mesmo commit pronto |
+
+**Não testado:** limpeza automática de itens vencidos pelo agendador (a função é a mesma do "excluir de vez", que foi testada); exclusão em massa com centenas de registros (cada item é uma transação).
+
+**Limitações conhecidas da lixeira:** os anexos de um registro excluído continuam acessíveis pelo endereço direto, dentro da empresa, até a exclusão definitiva; se dois registros ligados entre si forem excluídos e só um restaurado, o vínculo entre eles não volta sozinho quando o segundo for restaurado; excluir de vez não passa pela lixeira (é o caminho para pedidos de LGPD).
+
+**Banco:** tabelas novas `AuditLog` e `TrashItem` (aditivo).
+
+## 13/12/2026 — Rodada 4: aceite atômico, estoque, barreira de deploy e "Meu dia"
+
+**Implementado**
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-014 | Aceite de proposta em uma única transação (aceite, pedido, estoque, negócio ganho); contrato e avisos depois, sem desfazer o aceite | Navegador + banco: dois aceites simultâneos geraram um só pedido; proposta aceita, negócio ganho, estoque baixado |
+| T-014 | Numeração de propostas, pedidos e contratos com trava por empresa | Coberto pelo teste simultâneo acima; **colisão de numeração entre propostas diferentes não testada** |
+| T-014 | Rascunho: o link público mostra aviso em vez do botão de aceite | Navegador |
+| T-015 | Estoque calculado pelo saldo que o pedido deve segurar; pedido travado na transação | Navegador + banco: 2 em estoque, pedido de 3 → −1; cancelar → 2; cancelar de novo → 2; reativar → −1; trocar status → −1 |
+| T-015 | Venda acima do estoque não é recusada; a equipe recebe aviso de estoque negativo | Banco: aviso criado para o responsável e os gestores |
+| T-010 | O build roda tipos, lint e testes antes de tocar no banco; falha mantém a versão anterior em produção | Build local completo; deploy de produção do commit `32b18d6` concluído na Vercel com as verificações no build |
+| T-010 | Fluxo do GitHub Actions com as mesmas verificações | Execução do commit `32b18d6` concluída com sucesso |
+| T-020, T-021 | Tela "Meu dia" (`/today`): atrasadas, clientes aguardando no WhatsApp, agenda de hoje, negócios parados, sem próximo passo, propostas sem resposta | Navegador: 3 itens corretos com os dados de demonstração; concluir atividade com um clique; sem rolagem horizontal a 390 px; teste de fumaça com 223 rotas, 0 problemas |
+
+**Não testado:** o grupo "clientes aguardando resposta" e o de propostas sem resposta do "Meu dia" não tinham dados no banco de demonstração; falha simulada no meio do aceite (a transação garante por construção, mas não foi provocada); medição de tempo de resposta com 5.000 negócios.
+
+**Decisão de produto tomada:** venda acima do estoque é aceita e avisada, não recusada, para não perder o aceite do cliente no link público. Reversível.
+
+**Não mudou o banco.**
+
+## 13/12/2026 — Rodada 3: integridade, testes e documentação
+
+**Implementado**
+
+| Mudança | Arquivos | Como foi verificado |
+|---|---|---|
+| Repetição: o próximo registro nasce sem "pago em", "conciliado", "repassado" e afins | `src/actions/modules.ts`, `src/lib/module-logic.ts` | Navegador + banco: lançamento 5/6 pago gerou o 6/6 com "pago em" vazio |
+| Repetição: parcelas avançam ("5/6" → "6/6") e a última encerra a série | idem | Navegador + banco: concluir o 6/6 não gerou outro; teste de unidade |
+| Repetição: clique duplo ou dois usuários geram um único próximo registro | idem (bloqueio da linha na transação) | Navegador com clique duplo: um só registro criado |
+| Repetição: vencimento no dia 31 volta ao 31 depois de fevereiro | idem (dia âncora) | Teste de unidade; banco mostrou 28/02 com âncora 31 |
+| Proposta em rascunho não pode ser aceita pelo link público | `src/actions/public.ts` | Leitura de código; **não testado no navegador** |
+| WhatsApp: mensagens presas em "enviando" há mais de 15 min viram "falhou" | `src/lib/whatsapp/service.ts` | Leitura de código; **não testado** (exige credenciais da Meta) |
+| WhatsApp: só a mensagem inteira "sair/parar/cancelar" descadastra | idem | Leitura de código; **não testado** |
+| CSV: separador ";", colunas de todas as linhas, proteção contra fórmulas | `src/lib/csv.ts` | Teste de unidade; exportações respondem 200 no teste de fumaça |
+| Testes de unidade (8) e teste de fumaça | `tests/`, `scripts/smoke.mjs` | 8 de 8 passam; fumaça: 222 rotas, 0 problemas |
+| Documentação `docs/crm` | esta pasta | — |
+
+**Pesquisado:** quatro pesquisas competitivas em `pesquisas/`, com cerca de 165 buscas. Nenhuma página de fornecedor foi aberta diretamente (rede bloqueada).
+
+**Não mudou o banco.**
+
+## 12–13/12/2026 — Rodada 2: recuperação de senha, fuso e formulário público
+
+- "Esqueci minha senha" por e-mail (Resend) ou por link gerado pelo administrador; sessões caem ao trocar a senha.
+- Atividades gravadas e exibidas no fuso da empresa; calendário corrigido; "hoje" e períodos viram à meia-noite da empresa.
+- Formulário público aceita ponto decimal.
+- **Verificado no navegador** (fuso de São Paulo, servidor em UTC): fluxo completo de redefinição, queda da sessão antiga, atividade às 14:00 gravada como 17:00 UTC e mantida após reedições.
+- **Não testado:** envio real de e-mail (sem chave do Resend no ambiente).
+- **Banco:** coluna `User.passwordChangedAt` e tabela `PasswordReset` (aditivo).
+
+## 12/12/2026 — Rodada 1: segurança e isolamento
+
+- Cadastro em empresa existente vira pedido de acesso (antes, e-mail do domínio entrava direto).
+- Cadastro público não cria conta de superadmin.
+- `updateMember` e `updatePipeline` aceitam só os campos previstos.
+- Visibilidade "apenas os próprios" não é mais sobrescrita pelo filtro e vale nas ações.
+- Vínculos entre empresas validados (`src/lib/tenant.ts`); linha do tempo filtrada por empresa.
+- Arquivos servidos com cabeçalhos seguros.
+- **Verificado no navegador:** cadastro com e-mail inventado fica pendente; vendedor restrito vê as mesmas linhas com e sem filtro de outro responsável.
+- **Conferido só por leitura:** validação de vínculos entre empresas e `updateMember`.
+
+## 12/12/2026 — Auditoria inicial
+
+Build, tipos e lint; 34 telas; instalação dos 60 módulos e 180 visões; três revisões de código independentes. Resultado em `01-diagnostico-atual.md`.
+
+## Problemas operacionais encontrados
+
+- **Banco compartilhado entre preview e produção** (provável): o preview de um branch criou uma coluna e bloqueou os deploys dos demais. Resolvido ao mesclar o branch; a causa continua (ADR-002).
+- **Branch padrão do GitHub** é `claude/vigilant-lovelace-y65nfg`, não `main`. A troca e a exclusão dos branches antigos não são permitidas pelo acesso desta sessão.

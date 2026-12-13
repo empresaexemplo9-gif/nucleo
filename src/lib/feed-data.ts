@@ -3,7 +3,9 @@ import { db } from "./db";
 import type { FeedActivity, FeedEvent, FeedNote } from "@/components/feed";
 
 /** Carrega atividades, notas e eventos de um registro, já serializados. */
-export async function loadFeed(where: { dealId?: string; contactId?: string; companyId?: string; recordId?: string }) {
+export async function loadFeed(orgId: string, link: { dealId?: string; contactId?: string; companyId?: string; recordId?: string }) {
+  // sempre filtrado pela empresa: nada de outra empresa aparece na linha do tempo, mesmo que tenha sido vinculado por engano
+  const where = { ...link, orgId };
   const [activities, notes, events] = await Promise.all([
     db.activity.findMany({
       where,

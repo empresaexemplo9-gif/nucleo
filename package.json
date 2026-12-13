@@ -4,14 +4,18 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && node scripts/db-push.mjs && next build",
+    "build": "prisma generate && npm run check && node scripts/db-push.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:push": "node scripts/db-push.mjs",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:smoke": "node scripts/smoke.mjs",
+    "check": "tsc --noEmit && eslint && npm test",
+    "test:integration": "node --import tsx --experimental-test-module-mocks --test \"tests/integration/*.itest.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

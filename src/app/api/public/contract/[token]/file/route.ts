@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { fileHeaders } from "@/lib/file-headers";
 
 /** PDF original do contrato para quem tem o link de assinatura. */
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -6,6 +7,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   const f = s?.contract.file;
   if (!s || !f || s.contract.status === "CANCELED") return new Response("Não encontrado", { status: 404 });
   return new Response(new Uint8Array(f.data), {
-    headers: { "Content-Type": f.mime, "Content-Disposition": `inline; filename="${encodeURIComponent(f.name)}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+    headers: fileHeaders(f, { cache: "private, no-store" }),
   });
 }

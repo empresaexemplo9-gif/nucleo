@@ -487,7 +487,7 @@ function DealList({ deals, stages }: { deals: BoardDeal[]; stages: StageDef[] })
             ))}
           </Select>
           {can("MANAGER") && (
-            <Button size="sm" variant="danger" loading={pending} onClick={() => confirm(`Excluir ${ids.length} registro(s)?`) && run(() => bulkDeals(ids, "delete"), { onSuccess: () => setSel(new Set()) })}>
+            <Button size="sm" variant="danger" loading={pending} onClick={() => confirm(`Excluir ${ids.length} registro(s)? Vão para a lixeira e podem ser restaurados por 30 dias.`) && run(() => bulkDeals(ids, "delete"), { onSuccess: () => setSel(new Set()) })}>
               <Trash2 className="size-3.5" /> Excluir
             </Button>
           )}

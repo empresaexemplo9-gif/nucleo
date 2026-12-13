@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
-import { requireContext } from "@/lib/auth";
+import { ownerScope, requireContext } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { dayStartUtc, monthOf, monthStartUtc } from "@/lib/zoned";
 import { serializeActivity } from "@/lib/feed-data";
 import { ActivitiesView } from "./activities-view";
 
@@ -11,23 +12,26 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const when = sp.when ?? "pending";
   const view = sp.view === "calendar" ? "calendar" : "list";
-  const who = sp.who ?? (ctx.role === "SALES" ? "me" : "");
+  // com "apenas os próprios registros", o vendedor vê só as próprias atividades, qualquer que seja o filtro
+  const who = ownerScope(ctx).ownerId ? "me" : (sp.who ?? (ctx.role === "SALES" ? "me" : ""));
+  // "hoje", "semana" e o mês do calendário seguem o fuso da empresa, não o do servidor
+  const tz = ctx.org.timezone;
   const now = new Date();
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  const week = new Date(start);
-  week.setDate(week.getDate() + 7);
+  const start = dayStartUtc(now, tz);
+  const end = dayStartUtc(now, tz, 1);
+  const week = dayStartUtc(now, tz, 7);
 
   let range: Prisma.ActivityWhereInput = {};
-  let monthStart: Date | null = null;
+  let month: string | null = null;
   if (view === "calendar") {
-    const [y, m] = (sp.month ?? `${now.getFullYear()}-${now.getMonth() + 1}`).split("-").map(Number);
-    monthStart = new Date(y!, m! - 1, 1);
-    const from = new Date(monthStart);
-    from.setDate(from.getDate() - 7);
-    const to = new Date(y!, m!, 7);
+    const cur = monthOf(now, tz);
+    const asked = /^(\d{4})-(\d{1,2})$/.exec(sp.month ?? "");
+    const y = asked ? Number(asked[1]) : cur.year;
+    const m0 = asked ? Math.min(11, Math.max(0, Number(asked[2]) - 1)) : cur.month0;
+    month = `${y}-${String(m0 + 1).padStart(2, "0")}`;
+    // a grade mostra até uma semana do mês anterior e do seguinte
+    const from = new Date(monthStartUtc(y, m0, tz).getTime() - 7 * 86_400_000);
+    const to = new Date(monthStartUtc(y, m0 + 1, tz).getTime() + 14 * 86_400_000);
     range = { dueAt: { gte: from, lt: to } };
   } else {
     range =
@@ -63,7 +67,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
       who={who}
       type={sp.type ?? ""}
       view={view}
-      month={monthStart?.toISOString() ?? null}
+      month={month}
       counts={{ overdue: counts[0], today: counts[1] }}
     />
   );

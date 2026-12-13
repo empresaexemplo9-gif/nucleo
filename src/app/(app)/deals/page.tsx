@@ -21,9 +21,10 @@ export default async function DealsPage({
   const where: Prisma.DealWhereInput = {
     orgId: ctx.org.id,
     pipelineId: pipeline.id,
-    ...ownerScope(ctx),
     ...(status !== "ALL" ? { status: status as "OPEN" | "WON" | "LOST" } : {}),
     ...(sp.owner ? { ownerId: sp.owner === "me" ? ctx.user.id : sp.owner } : {}),
+    // por último: a visibilidade "apenas os próprios registros" nunca é sobrescrita pelo filtro de responsável
+    ...ownerScope(ctx),
     ...(sp.tag ? { tags: { has: sp.tag } } : {}),
     ...(sp.q
       ? {

@@ -1,0 +1,45 @@
+# Verificação a cada envio.
+# - verificar: tipos, lint e testes de unidade (as mesmas verificações que o build da Vercel roda antes de publicar).
+# - integracao: ações de servidor contra um Postgres descartável — isolamento entre empresas, lixeira e auditoria.
+name: Verificação
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+  integracao:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: teste
+          POSTGRES_DB: nucleo_teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:teste@localhost:5432/nucleo_teste
+      DATABASE_URL_UNPOOLED: postgresql://postgres:teste@localhost:5432/nucleo_teste
+      AUTH_SECRET: segredo-apenas-para-a-esteira-de-testes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push --skip-generate
+      - run: npm run test:integration

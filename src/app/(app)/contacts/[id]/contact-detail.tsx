@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Info, ArrowLeft, Building2, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
+import { Info, ArrowLeft, Building2, Download, Mail, MessageCircle, Pencil, Phone, ShieldOff, Trash2 } from "lucide-react";
 import { Avatar, Badge, Button, Card, CardHeader, Modal } from "@/components/ui";
 import { CustomFieldValues, InfoRow } from "@/components/custom-fields";
 import { TagList } from "@/components/pickers";
@@ -12,7 +12,7 @@ import { LinkedRecords, type LinkedRecord } from "@/components/linked-records";
 import { RelatedDeals, type RelatedDeal } from "@/components/related-deals";
 import { useOrg } from "@/components/org-context";
 import { useAction } from "@/components/use-action";
-import { deleteContacts } from "@/actions/crm";
+import { deleteContacts, eraseContactData } from "@/actions/crm";
 import { openWhatsappConversation } from "@/actions/whatsapp";
 import { LIFECYCLES } from "@/lib/defaults";
 import { date } from "@/lib/format";
@@ -69,8 +69,27 @@ export function ContactDetail({
             </Button>
           )}
           {can("SALES") && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="size-4" /> Editar</Button>}
+          {can("ADMIN") && (
+            <a href={`/api/export/titular/${contact.id}`} title="LGPD: baixar tudo o que a empresa guarda sobre esta pessoa">
+              <Button variant="ghost" size="icon" aria-label="Exportar dados pessoais (LGPD)"><Download className="size-4" /></Button>
+            </a>
+          )}
+          {can("ADMIN") && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Apagar dados pessoais (LGPD)"
+              title="LGPD: apagar de vez os dados pessoais desta pessoa"
+              onClick={() =>
+                confirm("Apagar DEFINITIVAMENTE os dados pessoais deste contato?\n\nSerão apagados o cadastro, as conversas e mensagens do WhatsApp, as atividades e as notas. Não vai para a lixeira e não pode ser desfeito.\n\nNegócios, propostas, contratos e registros ficam, sem o vínculo com a pessoa.") &&
+                run(() => eraseContactData(contact.id), { onSuccess: () => router.push("/contacts") })
+              }
+            >
+              <ShieldOff className="size-4" />
+            </Button>
+          )}
           {can("MANAGER") && (
-            <Button variant="ghost" size="icon" aria-label="Excluir" onClick={() => confirm("Excluir este contato?") && run(() => deleteContacts([contact.id]), { onSuccess: () => router.push("/contacts") })}>
+            <Button variant="ghost" size="icon" aria-label="Excluir" onClick={() => confirm("Excluir este contato? Vai para a lixeira e pode ser restaurado por 30 dias.") && run(() => deleteContacts([contact.id]), { onSuccess: () => router.push("/contacts") })}>
               <Trash2 className="size-4" />
             </Button>
           )}

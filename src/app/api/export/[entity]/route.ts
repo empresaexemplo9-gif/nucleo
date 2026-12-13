@@ -1,6 +1,7 @@
 import { getContext, ownerScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toCsv } from "@/lib/csv";
+import { audit } from "@/lib/audit";
 
 /** Exporta contatos, empresas ou negócios em CSV. */
 export async function GET(_: Request, { params }: { params: Promise<{ entity: string }> }) {
@@ -32,6 +33,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ entity: st
     }));
   } else return new Response("Entidade inválida", { status: 400 });
 
+  await audit(ctx, { action: "EXPORT", entity: "EXPORT", label: { contacts: "Contatos", companies: "Empresas", deals: "Negócios" }[entity] ?? entity, data: { linhas: rows.length } });
   return new Response(toCsv(rows), {
     headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${entity}-${new Date().toISOString().slice(0, 10)}.csv"` },
   });

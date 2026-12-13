@@ -46,6 +46,8 @@ export const getContext = cache(async () => {
   let role: Role | null = membership?.active ? membership.role : null;
   // superadmin entra em qualquer empresa cliente, mesmo sem fazer parte da equipe
   const sa = membership?.user ?? (await db.user.findUnique({ where: { id: s.uid } }));
+  // senha trocada depois da emissão desta sessão: ela deixa de valer (o cookie de outro aparelho ou roubado cai)
+  if (sa?.passwordChangedAt && s.iat * 1000 < sa.passwordChangedAt.getTime() - 5000) return null;
   const superadmin = isSuperadminUser(sa);
   if (superadmin && sa) {
     user = sa;

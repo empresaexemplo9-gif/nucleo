@@ -14,7 +14,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
     include: { contacts: { orderBy: { name: "asc" } }, deals: { include: { stage: true }, orderBy: { createdAt: "desc" } } },
   });
   if (!c) notFound();
-  const [feed, linked] = await Promise.all([loadFeed({ companyId: id }), loadLinkedRecords(ctx, { companyId: id })]);
+  const [feed, linked] = await Promise.all([loadFeed(ctx.org.id, { companyId: id }), loadLinkedRecords(ctx, { companyId: id })]);
   const { contacts, deals, createdAt, updatedAt, orgId, ...rest } = c;
   void updatedAt;
   void orgId;

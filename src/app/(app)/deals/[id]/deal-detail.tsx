@@ -141,7 +141,7 @@ export function DealDetail({
                     size="icon"
                     className="size-9 text-muted hover:text-err"
                     aria-label="Excluir"
-                    onClick={() => confirm("Excluir este registro definitivamente?") && run(() => deleteDeal(deal.id), { onSuccess: () => router.push("/deals") })}
+                    onClick={() => confirm("Excluir este registro? Vai para a lixeira e pode ser restaurado por 30 dias.") && run(() => deleteDeal(deal.id), { onSuccess: () => router.push("/deals") })}
                   >
                     <Trash2 className="size-4" />
                   </Button>

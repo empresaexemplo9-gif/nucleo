@@ -3,10 +3,10 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { logEvent } from "@/lib/events";
 import { code } from "@/lib/commerce";
-import { afterAcceptance, maybeCompleteContract } from "@/lib/commerce-server";
+import { acceptProposalAtomic, maybeCompleteContract } from "@/lib/commerce-server";
 import { managers, notify } from "@/lib/notify";
 import type { ActionResult } from "@/components/use-action";
-import { fail, str } from "./helpers";
+import { fail, moneyOf, str } from "./helpers";
 import type { Prisma } from "@prisma/client";
 import { formSettings, PUBLIC_TYPES } from "@/lib/module-public";
 import { applyFormulas } from "@/lib/module-logic";
@@ -26,6 +26,8 @@ export async function acceptProposal(token: string, fd: FormData): Promise<Actio
   try {
     const p = await db.proposal.findUnique({ where: { token } });
     if (!p) return { ok: false, error: "Proposta não encontrada" };
+    // rascunho ainda pode mudar de preço e condições: só vale o aceite de proposta enviada
+    if (p.status === "DRAFT") return { ok: false, error: "Esta proposta ainda não foi enviada pelo vendedor" };
     if (p.status === "ACCEPTED") return { ok: false, error: "Esta proposta já foi aceita" };
     if (p.status === "REJECTED") return { ok: false, error: "Esta proposta foi recusada" };
     if (p.validUntil && p.validUntil < new Date()) return { ok: false, error: "Proposta expirada — solicite uma nova ao vendedor" };
@@ -33,13 +35,10 @@ export async function acceptProposal(token: string, fd: FormData): Promise<Actio
     if (!name || name.length < 3) return { ok: false, error: "Informe seu nome completo" };
     if (fd.get("agree") !== "on") return { ok: false, error: "Confirme que leu e aceita a proposta" };
     const { ip, userAgent } = await client();
-    const upd = await db.proposal.updateMany({
-      where: { id: p.id, status: { notIn: ["ACCEPTED", "REJECTED"] } },
-      data: { status: "ACCEPTED", acceptedAt: new Date(), acceptedName: name.slice(0, 120), acceptedEmail: str(fd, "email"), acceptedDoc: str(fd, "document"), acceptedIp: ip, acceptedAgent: userAgent },
-    });
-    if (!upd.count) return { ok: false, error: "Esta proposta já foi respondida" };
-    const { contractToken } = await afterAcceptance(p.id);
-    return { ok: true, message: "Proposta aceita! A equipe já foi avisada.", contractToken };
+    // aceite, pedido, estoque e negócio ganho em uma única transação: ou tudo, ou nada
+    const result = await acceptProposalAtomic(p.id, { acceptedName: name.slice(0, 120), acceptedEmail: str(fd, "email"), acceptedDoc: str(fd, "document"), acceptedIp: ip, acceptedAgent: userAgent });
+    if (!result) return { ok: false, error: "Esta proposta já foi respondida" };
+    return { ok: true, message: "Proposta aceita! A equipe já foi avisada.", contractToken: result.contractToken };
   } catch (e) {
     return fail(e);
   }
@@ -148,7 +147,7 @@ export async function submitModuleForm(token: string, fd: FormData): Promise<Act
       const s = str(fd, key)?.slice(0, 4000) ?? null;
       if (f.type === "MULTISELECT") v = fd.getAll(key).map(String).filter((x) => f.options.includes(x));
       else if (f.type === "SELECT") v = s && f.options.includes(s) ? s : null;
-      else if (f.type === "NUMBER" || f.type === "CURRENCY") v = s == null ? null : Number(s.replace(/\./g, "").replace(",", "."));
+      else if (f.type === "NUMBER" || f.type === "CURRENCY") v = s == null ? null : moneyOf(fd, key); // aceita "1.75" (campo numérico do navegador) e "1.234,56"
       else if (f.type === "BOOLEAN") v = s === "sim" ? true : s === "não" ? false : null;
       else if (f.type === "DATE") v = s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
       else if (f.type === "DATETIME") v = s && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) ? s : null;

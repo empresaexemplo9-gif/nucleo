@@ -46,6 +46,11 @@ export function ContactsTable({ rows, total, page, pageSize, filters, lifecycleC
         description={`${total} ${total === 1 ? "registro" : "registros"} · pessoas com quem sua equipe se relaciona`}
         actions={
           <>
+            {can("MANAGER") && (
+              <Link href="/contacts/duplicates">
+                <Button variant="secondary"><Users className="size-4" /> Duplicados</Button>
+              </Link>
+            )}
             <a href="/api/export/contacts" download>
               <Button variant="secondary"><Download className="size-4" /> Exportar</Button>
             </a>
@@ -92,7 +97,7 @@ export function ContactsTable({ rows, total, page, pageSize, filters, lifecycleC
       {ids.length > 0 && can("MANAGER") && (
         <div className="card-drap mb-3 flex items-center gap-3 px-3 py-2 text-sm">
           <b>{ids.length} selecionado(s)</b>
-          <Button size="sm" variant="danger" loading={pending} onClick={() => confirm("Excluir os contatos selecionados?") && run(() => deleteContacts(ids), { onSuccess: () => setSel(new Set()) })}>
+          <Button size="sm" variant="danger" loading={pending} onClick={() => confirm("Excluir os contatos selecionados? Vão para a lixeira e podem ser restaurados por 30 dias.") && run(() => deleteContacts(ids), { onSuccess: () => setSel(new Set()) })}>
             <Trash2 className="size-3.5" /> Excluir
           </Button>
         </div>
