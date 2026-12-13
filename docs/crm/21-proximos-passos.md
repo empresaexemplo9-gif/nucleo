@@ -4,11 +4,13 @@
 
 Ordem recomendada. As quatro primeiras não dependem de nenhuma decisão externa.
 
-1. **T-014** aceite de proposta atômico e **T-015** estoque consistente (P0, pequenas).
-2. **T-010** esteira de integração contínua: é a única barreira antes da produção com o trabalho direto em `main`.
-3. **T-006** teste de isolamento entre empresas.
-4. **T-004** registro de auditoria e lixeira.
-5. **T-020** "Meu dia" e **T-021** esquecidos: primeira entrega de produto com valor visível.
+Entregues em 13/12: T-014, T-015, T-010, T-020 e T-021. Seguem:
+
+1. **T-006** teste de isolamento entre empresas.
+2. **T-004** registro de auditoria e lixeira.
+3. **T-012** aviso de duplicado e mesclagem (depende de T-004 para desfazer).
+4. **T-034** fuso da empresa sem variável global e **T-035** paginação do painel e dos relatórios.
+5. **T-040** instrumentação de uso, para medir se o "Meu dia" aumenta o uso semanal.
 
 ## Decisões que travam tarefas P0
 

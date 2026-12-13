@@ -12,7 +12,12 @@ type Tx = Prisma.TransactionClient;
 export const newToken = () => randomBytes(24).toString("base64url");
 export const sha256 = (data: string | Buffer | Uint8Array) => createHash("sha256").update(data).digest("hex");
 
+/**
+ * Próximo número sequencial da empresa. A trava vale até o fim da transação: duas criações simultâneas
+ * na mesma empresa esperam a vez, em vez de pegarem o mesmo número e uma delas falhar.
+ */
 export async function nextNumber(tx: Tx, kind: "proposal" | "order" | "contract", orgId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${orgId}`}))`;
   const agg =
     kind === "proposal"
       ? await tx.proposal.aggregate({ where: { orgId }, _max: { number: true } })
@@ -79,34 +84,71 @@ export async function createOrderFromProposal(tx: Tx, proposalId: string) {
   return order;
 }
 
-/** Fluxo completo do aceite: pedido, estoque, negócio ganho, contrato e avisos. */
-export async function afterAcceptance(proposalId: string) {
-  const p = await db.proposal.findUniqueOrThrow({ where: { id: proposalId }, include: { org: true } });
-  const order = await db.$transaction((tx) => createOrderFromProposal(tx, proposalId), { timeout: 30000, maxWait: 10000 });
+export type Acceptance = { acceptedName: string; acceptedEmail: string | null; acceptedDoc: string | null; acceptedIp: string | null; acceptedAgent: string | null };
 
-  if (p.dealId) {
-    const deal = await db.deal.findUnique({ where: { id: p.dealId } });
-    if (deal && deal.status === "OPEN") {
-      const won = await db.stage.findFirst({ where: { pipelineId: deal.pipelineId, type: "WON" } });
-      await db.deal.update({ where: { id: deal.id }, data: { status: "WON", stageId: won?.id ?? deal.stageId, closedAt: new Date(), stageChangedAt: new Date() } });
-      await logEvent({ orgId: p.orgId, type: "DEAL_WON", dealId: deal.id, data: { via: `Proposta ${code("PROP", p.number)}` } });
-    }
-    await logEvent({ orgId: p.orgId, type: "PROPOSAL_ACCEPTED", dealId: p.dealId, contactId: p.contactId, companyId: p.companyId, data: { name: code("PROP", p.number), by: p.acceptedName ?? "" } });
-  }
+/**
+ * Aceite da proposta. O essencial acontece em UMA transação: a proposta vira "aceita", o pedido é criado,
+ * o estoque baixa e o negócio é ganho. Se qualquer parte falhar, nada muda e o cliente pode tentar de novo.
+ * Devolve null quando a proposta já foi respondida (ou ainda é rascunho).
+ * Contrato e avisos vêm depois: uma falha neles não desfaz o aceite, só avisa a equipe.
+ */
+export async function acceptProposalAtomic(proposalId: string, a: Acceptance) {
+  const done = await db.$transaction(
+    async (tx) => {
+      const upd = await tx.proposal.updateMany({ where: { id: proposalId, status: { notIn: ["DRAFT", "ACCEPTED", "REJECTED"] } }, data: { status: "ACCEPTED", acceptedAt: new Date(), ...a } });
+      if (!upd.count) return null;
+      const p = await tx.proposal.findUniqueOrThrow({ where: { id: proposalId }, include: { org: true } });
+      const order = await createOrderFromProposal(tx, proposalId);
+      let wonDealId: string | null = null;
+      if (p.dealId) {
+        const deal = await tx.deal.findUnique({ where: { id: p.dealId } });
+        if (deal && deal.status === "OPEN") {
+          const won = await tx.stage.findFirst({ where: { pipelineId: deal.pipelineId, type: "WON" } });
+          await tx.deal.update({ where: { id: deal.id }, data: { status: "WON", stageId: won?.id ?? deal.stageId, closedAt: new Date(), stageChangedAt: new Date() } });
+          wonDealId = deal.id;
+        }
+      }
+      // produtos que ficaram com estoque negativo por este pedido (a venda não é recusada; a equipe é avisada)
+      const short = await tx.product.findMany({ where: { orgId: p.orgId, trackStock: true, stock: { lt: 0 }, orderItems: { some: { orderId: order.id } } }, select: { name: true } });
+      return { p, order, wonDealId, short: short.map((x) => x.name) };
+    },
+    { timeout: 30000, maxWait: 10000 },
+  );
+  if (!done) return null;
+  const { p, order, wonDealId, short } = done;
 
+  // daqui em diante, nada pode desfazer o aceite
   let contractToken: string | null = null;
-  if (p.contractTemplateId) {
-    const c = await contractFromTemplate(p.orgId, p.contractTemplateId, { proposalId: p.id, createdById: p.ownerId, send: true });
-    contractToken = c?.signers[0]?.token ?? null;
+  let contractFailed = false;
+  try {
+    if (wonDealId) await logEvent({ orgId: p.orgId, type: "DEAL_WON", dealId: wonDealId, data: { via: `Proposta ${code("PROP", p.number)}` } });
+    if (p.dealId) await logEvent({ orgId: p.orgId, type: "PROPOSAL_ACCEPTED", dealId: p.dealId, contactId: p.contactId, companyId: p.companyId, data: { name: code("PROP", p.number), by: p.acceptedName ?? "" } });
+  } catch (e) {
+    console.error("Aceite de proposta: falha ao registrar na linha do tempo", e);
   }
-
-  const fmt = (v: unknown) => money(Number(v), p.org.currency, p.org.locale);
-  await notify(p.orgId, [p.ownerId, ...(await managers(p.orgId))], {
-    type: "PROPOSAL_ACCEPTED",
-    title: `Proposta ${code("PROP", p.number)} aceita por ${p.acceptedName}`,
-    body: `${p.title} · ${fmt(p.totalOnce)} único${Number(p.totalMonthly) ? ` + ${fmt(p.totalMonthly)}/mês` : ""} · pedido ${code("PED", order.number)} gerado`,
-    href: `/proposals/${p.id}`,
-  });
+  if (p.contractTemplateId) {
+    try {
+      const c = await contractFromTemplate(p.orgId, p.contractTemplateId, { proposalId: p.id, createdById: p.ownerId, send: true });
+      contractToken = c?.signers[0]?.token ?? null;
+    } catch (e) {
+      contractFailed = true;
+      console.error("Aceite de proposta: falha ao gerar o contrato", e);
+    }
+  }
+  try {
+    const fmt = (v: unknown) => money(Number(v), p.org.currency, p.org.locale);
+    const team = [p.ownerId, ...(await managers(p.orgId))];
+    await notify(p.orgId, team, {
+      type: "PROPOSAL_ACCEPTED",
+      title: `Proposta ${code("PROP", p.number)} aceita por ${p.acceptedName}`,
+      body: `${p.title} · ${fmt(p.totalOnce)} único${Number(p.totalMonthly) ? ` + ${fmt(p.totalMonthly)}/mês` : ""} · pedido ${code("PED", order.number)} gerado`,
+      href: `/proposals/${p.id}`,
+    });
+    if (contractFailed) await notify(p.orgId, team, { type: "PROPOSAL_ACCEPTED", title: `Contrato da proposta ${code("PROP", p.number)} não foi gerado`, body: "O aceite e o pedido estão registrados. Gere o contrato pela página da proposta.", href: `/proposals/${p.id}` });
+    if (short.length) await notify(p.orgId, team, { type: "STOCK", title: `Estoque insuficiente no pedido ${code("PED", order.number)}`, body: `Ficou negativo: ${short.slice(0, 5).join(", ")}. Reponha ou ajuste antes de entregar.`, href: "/orders" });
+  } catch (e) {
+    console.error("Aceite de proposta: falha ao avisar a equipe", e);
+  }
   return { order, contractToken };
 }
 

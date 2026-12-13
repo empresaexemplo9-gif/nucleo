@@ -2,6 +2,27 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 13/12/2026 — Rodada 4: aceite atômico, estoque, barreira de deploy e "Meu dia"
+
+**Implementado**
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-014 | Aceite de proposta em uma única transação (aceite, pedido, estoque, negócio ganho); contrato e avisos depois, sem desfazer o aceite | Navegador + banco: dois aceites simultâneos geraram um só pedido; proposta aceita, negócio ganho, estoque baixado |
+| T-014 | Numeração de propostas, pedidos e contratos com trava por empresa | Coberto pelo teste simultâneo acima; **colisão de numeração entre propostas diferentes não testada** |
+| T-014 | Rascunho: o link público mostra aviso em vez do botão de aceite | Navegador |
+| T-015 | Estoque calculado pelo saldo que o pedido deve segurar; pedido travado na transação | Navegador + banco: 2 em estoque, pedido de 3 → −1; cancelar → 2; cancelar de novo → 2; reativar → −1; trocar status → −1 |
+| T-015 | Venda acima do estoque não é recusada; a equipe recebe aviso de estoque negativo | Banco: aviso criado para o responsável e os gestores |
+| T-010 | O build roda tipos, lint e testes antes de tocar no banco; falha mantém a versão anterior em produção | Build local completo; **comportamento na Vercel a confirmar no primeiro deploy** |
+| T-010 | Fluxo do GitHub Actions com as mesmas verificações | **Não executado ainda** |
+| T-020, T-021 | Tela "Meu dia" (`/today`): atrasadas, clientes aguardando no WhatsApp, agenda de hoje, negócios parados, sem próximo passo, propostas sem resposta | Navegador: 3 itens corretos com os dados de demonstração; concluir atividade com um clique; sem rolagem horizontal a 390 px; teste de fumaça com 223 rotas, 0 problemas |
+
+**Não testado:** o grupo "clientes aguardando resposta" e o de propostas sem resposta do "Meu dia" não tinham dados no banco de demonstração; falha simulada no meio do aceite (a transação garante por construção, mas não foi provocada); medição de tempo de resposta com 5.000 negócios.
+
+**Decisão de produto tomada:** venda acima do estoque é aceita e avisada, não recusada, para não perder o aceite do cliente no link público. Reversível.
+
+**Não mudou o banco.**
+
 ## 13/12/2026 — Rodada 3: integridade, testes e documentação
 
 **Implementado**

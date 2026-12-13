@@ -18,7 +18,7 @@ BASE_URL=http://localhost:3000 SMOKE_EMAIL=demo@nucleo.app SMOKE_PASSWORD=demo12
 - Precisa do sistema rodando e do Playwright instalado na máquina.
 - Não altera dados, mas **rode só contra banco de demonstração**, nunca contra dados de clientes.
 - Para cobrir os módulos, o usuário precisa ter módulos instalados (um superadmin instala em *Ajustes → Módulos*).
-- Última execução: 222 telas e rotas, 0 problemas (13/12/2026, banco local com os 60 módulos).
+- Última execução: 223 telas e rotas, 0 problemas (13/12/2026, banco local com os 60 módulos).
 
 ## Critérios para considerar uma entrega concluída
 
@@ -47,5 +47,5 @@ Aplicar os que couberem e registrar em `20-progresso.md` os que não puderam ser
 ## Limitações conhecidas
 
 - Os testes de unidade não tocam o banco. As 110 ações de servidor não têm teste automatizado.
-- Não há esteira de integração contínua: os comandos acima dependem de quem envia (T-010).
+- O build (`npm run build`) roda `npm run check` antes de sincronizar o banco: se tipos, lint ou testes falharem, o deploy da Vercel falha e a versão anterior continua no ar. O fluxo `.github/workflows/verificacao.yml` repete a verificação no GitHub.
 - `npm run db:seed` não lê o `.env` sozinho.

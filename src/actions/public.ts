@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { logEvent } from "@/lib/events";
 import { code } from "@/lib/commerce";
-import { afterAcceptance, maybeCompleteContract } from "@/lib/commerce-server";
+import { acceptProposalAtomic, maybeCompleteContract } from "@/lib/commerce-server";
 import { managers, notify } from "@/lib/notify";
 import type { ActionResult } from "@/components/use-action";
 import { fail, moneyOf, str } from "./helpers";
@@ -35,13 +35,10 @@ export async function acceptProposal(token: string, fd: FormData): Promise<Actio
     if (!name || name.length < 3) return { ok: false, error: "Informe seu nome completo" };
     if (fd.get("agree") !== "on") return { ok: false, error: "Confirme que leu e aceita a proposta" };
     const { ip, userAgent } = await client();
-    const upd = await db.proposal.updateMany({
-      where: { id: p.id, status: { notIn: ["DRAFT", "ACCEPTED", "REJECTED"] } },
-      data: { status: "ACCEPTED", acceptedAt: new Date(), acceptedName: name.slice(0, 120), acceptedEmail: str(fd, "email"), acceptedDoc: str(fd, "document"), acceptedIp: ip, acceptedAgent: userAgent },
-    });
-    if (!upd.count) return { ok: false, error: "Esta proposta já foi respondida" };
-    const { contractToken } = await afterAcceptance(p.id);
-    return { ok: true, message: "Proposta aceita! A equipe já foi avisada.", contractToken };
+    // aceite, pedido, estoque e negócio ganho em uma única transação: ou tudo, ou nada
+    const result = await acceptProposalAtomic(p.id, { acceptedName: name.slice(0, 120), acceptedEmail: str(fd, "email"), acceptedDoc: str(fd, "document"), acceptedIp: ip, acceptedAgent: userAgent });
+    if (!result) return { ok: false, error: "Esta proposta já foi respondida" };
+    return { ok: true, message: "Proposta aceita! A equipe já foi avisada.", contractToken: result.contractToken };
   } catch (e) {
     return fail(e);
   }

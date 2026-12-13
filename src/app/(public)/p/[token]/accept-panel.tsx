@@ -51,6 +51,7 @@ export function AcceptPanel({
       </div>
     );
   if (state === "REJECTED") return <p className="flex items-center gap-2 border-t border-line pt-4 text-sm text-err"><XCircle className="size-4" /> Proposta recusada.</p>;
+  if (state === "DRAFT") return <p className="border-t border-line pt-4 text-sm text-muted print:hidden">Rascunho: o aceite fica disponível depois que a proposta for enviada.</p>;
   if (expired) return <p className="border-t border-line pt-4 text-sm text-warn">Esta proposta expirou. Fale com o consultor para receber uma versão atualizada.</p>;
 
   return (

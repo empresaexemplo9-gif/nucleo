@@ -11,9 +11,9 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-004 | Registro de auditoria e lixeira | P0 | M | 1 | — |
 | T-005 | Migrações versionadas e banco de preview | P0 | M | 1 | acesso ao banco de produção |
 | T-006 | Teste automatizado de isolamento entre empresas | P0 | M | 1 | — |
-| T-010 | Esteira de integração contínua | P0 | P | 1 | — |
-| T-014 | Aceite de proposta atômico | P0 | P | 1 | — |
-| T-015 | Estoque consistente em pedidos | P0 | P | 1 | — |
+| T-010 | ✅ Esteira de integração contínua (entregue em 13/12) | P0 | P | 1 | — |
+| T-014 | ✅ Aceite de proposta atômico (entregue em 13/12) | P0 | P | 1 | — |
+| T-015 | ✅ Estoque consistente em pedidos (entregue em 13/12) | P0 | P | 1 | — |
 | T-016 | Anexos em armazenamento externo | P0 | M | 1 | decisão: Vercel Blob ou S3 |
 | T-017 | Agendador a cada 5 minutos | P0 | P | 1 | decisão: plano da Vercel ou fila |
 | T-002 | Verificação de e-mail e convites com validade | P1 | P | 1 | e-mail configurado |
@@ -23,8 +23,8 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-011 | Importador de contatos, empresas e negócios com prévia | P1 | M | 2 | T-012 |
 | T-012 | Aviso de duplicado e mesclagem assistida | P1 | M | 2 | — |
 | T-013 | Consentimento por contato e por canal | P2 | M | 2 | — |
-| T-020 | "Meu dia" | P1 | M | 2 | — |
-| T-021 | Negócios e conversas esquecidos | P1 | P | 2 | — |
+| T-020 | ✅ "Meu dia" (primeira versão entregue em 13/12) | P1 | M | 2 | — |
+| T-021 | ✅ Negócios e conversas esquecidos (dentro do "Meu dia") | P1 | P | 2 | — |
 | T-022 | Distribuição de leads e tempo de primeira resposta | P1 | M | 2 | — |
 | T-023 | Aviso de janela de 24 h e custo antes do envio | P2 | P | 3 | — |
 | T-024 | Mídia no WhatsApp | P1 | M | 3 | T-016 |

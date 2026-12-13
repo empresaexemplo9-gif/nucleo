@@ -8,7 +8,7 @@ A meta é para o fim da Fase 4 do roadmap. Não há percentuais de conclusão: c
 |---|---|---|---|---|---|---|---|
 | Gestão de clientes | 4 | 6 | Cadastro e linha do tempo testados; sem duplicados | Attio | Duplicados, consentimento | T-012 | P1 |
 | Gestão de leads | 3 | 6 | Lead automático pelo WhatsApp; sem distribuição nem pontuação | HubSpot | Distribuição e tempo de resposta | T-022 | P1 |
-| Gestão comercial | 6 | 7 | Funil, propostas, contratos e metas testados | Pipedrive | Previsão, comissões | T-020 | P1 |
+| Gestão comercial | 6 | 7 | Funil, propostas, contratos, metas e "Meu dia" testados | Pipedrive | Previsão, comissões | T-022 | P1 |
 | Atendimento | 3 | 5 | Módulo de chamados; sem SLA nem base de conhecimento | Zendesk | SLA e satisfação | fase 4 | P2 |
 | Omnichannel | 3 | 5 | Só WhatsApp, sem mídia | Kommo | Mídia | T-024 | P1 |
 | Marketing | 1 | 2 | Só campanhas no pacote de moda | RD Station Marketing | Fora do foco atual | — | P4 |
@@ -35,8 +35,8 @@ A meta é para o fim da Fase 4 do roadmap. Não há percentuais de conclusão: c
 | Indicador | Valor em 13/12/2026 | Como medir |
 |---|---|---|
 | Testes automatizados | 8 de unidade, 1 de fumaça | `npm test`, `npm run test:smoke` |
-| Rotas sem erro no teste de fumaça | 222 de 222 | `npm run test:smoke` |
-| Defeitos P0 abertos | 10 (T-001, 003, 004, 005, 006, 010, 014, 015, 016, 017) | `15-backlog.md` |
+| Rotas sem erro no teste de fumaça | 223 de 223 | `npm run test:smoke` |
+| Defeitos P0 abertos | 7 (T-001, 003, 004, 005, 006, 016, 017) | `15-backlog.md` |
 | Controles de segurança pendentes | 13 | `12-seguranca.md` |
 | Erros de tipo e de lint | 0 | `npm run check` |
 | Usuários ativos por semana | não medido | depende de T-040 |

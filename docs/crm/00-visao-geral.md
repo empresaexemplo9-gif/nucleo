@@ -17,7 +17,7 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 - Sistema em produção na Vercel, publicado a partir do branch `main`.
 - Diagnóstico completo em `01-diagnostico-atual.md`, com notas por categoria.
 - Duas rodadas de correção entregues e publicadas: segurança e isolamento; recuperação de senha, fuso horário e formulário público.
-- Terceira rodada (integridade: repetição, propostas, WhatsApp, CSV) e primeiras ferramentas de teste: ver `20-progresso.md`.
+- Terceira e quarta rodadas (integridade, aceite atômico, estoque, barreira de deploy e a tela "Meu dia"): ver `20-progresso.md`.
 
 ## Como trabalhar neste repositório
 

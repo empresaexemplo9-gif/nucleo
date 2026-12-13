@@ -179,18 +179,25 @@ export async function setOrderStatus(id: string, status: string): Promise<Action
   try {
     const ctx = await requireFinance();
     if (!["NEW", "PROCESSING", "FULFILLED", "CANCELED"].includes(status)) return { ok: false, error: "Status inválido" };
-    const o = await db.order.findFirst({ where: { id, orgId: ctx.org.id }, include: { stockMoves: true } });
-    if (!o) return { ok: false, error: "Pedido não encontrado" };
+    if (!(await db.order.findFirst({ where: { id, orgId: ctx.org.id }, select: { id: true } }))) return { ok: false, error: "Pedido não encontrado" };
     await db.$transaction(async (tx) => {
+      // trava o pedido e lê os movimentos dentro da transação: dois cancelamentos simultâneos devolvem o estoque uma vez só
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+      const o = await tx.order.findUniqueOrThrow({ where: { id }, include: { stockMoves: true, items: { include: { product: { select: { id: true, trackStock: true } } } } } });
       await tx.order.update({ where: { id }, data: { status } });
-      // cancelamento devolve o estoque; reativação baixa novamente
-      const net = new Map<string, number>();
-      for (const m of o.stockMoves) net.set(m.productId, (net.get(m.productId) ?? 0) + Number(m.quantity));
-      for (const [productId, q] of net) {
-        const back = status === "CANCELED" ? -q : o.status === "CANCELED" ? -q : 0;
-        if (!back) continue;
-        await tx.stockMove.create({ data: { orgId: ctx.org.id, productId, quantity: back, reason: status === "CANCELED" ? "CANCEL" : "ORDER", orderId: id, userId: ctx.user.id, note: `Pedido ${code("PED", o.number)}` } });
-        await tx.product.update({ where: { id: productId }, data: { stock: { increment: back } } });
+      // O estoque que o pedido deve estar segurando: nada se cancelado; senão, a quantidade dos itens controlados.
+      // A diferença para o que os movimentos já somam é o ajuste (cancelar devolve; reativar baixa de novo).
+      const wanted = new Map<string, number>();
+      if (status !== "CANCELED") for (const i of o.items) if (i.product?.trackStock) wanted.set(i.product.id, (wanted.get(i.product.id) ?? 0) - Number(i.quantity));
+      const held = new Map<string, number>();
+      for (const m of o.stockMoves) held.set(m.productId, (held.get(m.productId) ?? 0) + Number(m.quantity));
+      // só cancelar e reativar mexem no estoque; as demais trocas de status não
+      const touchesStock = status === "CANCELED" || o.status === "CANCELED";
+      for (const productId of touchesStock ? new Set([...wanted.keys(), ...held.keys()]) : []) {
+        const delta = Math.round(((wanted.get(productId) ?? 0) - (held.get(productId) ?? 0)) * 100) / 100;
+        if (!delta) continue;
+        await tx.stockMove.create({ data: { orgId: ctx.org.id, productId, quantity: delta, reason: status === "CANCELED" ? "CANCEL" : "ORDER", orderId: id, userId: ctx.user.id, note: `Pedido ${code("PED", o.number)}` } });
+        await tx.product.update({ where: { id: productId }, data: { stock: { increment: delta } } });
       }
     });
     revalidatePath("/orders");

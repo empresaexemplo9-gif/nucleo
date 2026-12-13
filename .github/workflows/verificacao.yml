@@ -1,0 +1,20 @@
+# Verificação a cada envio: tipos, lint e testes de unidade.
+# O deploy da Vercel roda as mesmas verificações no build (package.json → "build") e não publica se falharem.
+name: Verificação
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check

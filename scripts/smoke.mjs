@@ -20,7 +20,7 @@ try {
 }
 
 const ROUTES = [
-  "/", "/deals", "/deals?view=list", "/contacts", "/companies", "/activities", "/activities?view=calendar", "/products", "/reports",
+  "/", "/today", "/deals", "/deals?view=list", "/contacts", "/companies", "/activities", "/activities?view=calendar", "/products", "/reports",
   "/proposals", "/proposals/new", "/contracts", "/contracts/new", "/orders", "/whatsapp",
   "/settings", "/settings/automations", "/settings/contracts", "/settings/fields", "/settings/goals", "/settings/modules",
   "/settings/pipelines", "/settings/profile", "/settings/tags", "/settings/users", "/settings/whatsapp",
