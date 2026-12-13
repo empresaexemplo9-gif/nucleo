@@ -6,6 +6,8 @@ import { assertOwned, orgCompanyId, orgContactId, orgDealId, orgMemberId } from 
 import { logEvent } from "@/lib/events";
 import { moveToTrash, TRASH_DAYS } from "@/lib/trash";
 import { eraseTitular } from "@/lib/privacy";
+import { findSimilarContacts, mergeContacts } from "@/lib/duplicates";
+import { contactKeys } from "@/lib/contact-keys";
 import { customFieldsOf, dateOf, fail, moneyOf, numOr, str, tagsOf } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
 import type { ActivityType } from "@prisma/client";
@@ -63,6 +65,16 @@ export async function saveContact(id: string | null, fd: FormData): Promise<Acti
       revalidatePath("/", "layout");
       return { ok: true, id, message: "Contato atualizado" };
     }
+    // mesma pessoa já cadastrada (mesmo e-mail ou telefone)? Avisa antes de criar outro cadastro
+    if (fd.get("allowDuplicate") !== "1") {
+      const similar = await findSimilarContacts(ctx.org.id, data);
+      if (similar.length)
+        return {
+          ok: false,
+          error: similar.length === 1 ? `Já existe um contato com este telefone ou e-mail: ${similar[0]!.name}` : `Já existem ${similar.length} contatos com este telefone ou e-mail`,
+          duplicates: similar.slice(0, 5).map((s) => ({ id: s.id, name: s.name, detail: [s.email, s.phone ?? s.whatsapp].filter(Boolean).join(" · ") })),
+        };
+    }
     const c = await db.contact.create({
       data: { ...data, ownerId: data.ownerId ?? ctx.user.id, orgId: ctx.org.id, customFields: customFieldsOf(fd) as object },
     });
@@ -101,6 +113,18 @@ export async function eraseContactData(id: string): Promise<ActionResult> {
   }
 }
 
+/** Mescla contatos duplicados no contato escolhido (gestores e acima). Os demais vão para a lixeira. */
+export async function mergeDuplicateContacts(keepId: string, dropIds: string[]): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("MANAGER");
+    const r = await mergeContacts(ctx, keepId, dropIds);
+    revalidatePath("/", "layout");
+    return { ok: true, id: keepId, message: `${r.dropped.length + 1} cadastros viraram um: ${r.keep}` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 /** Importação de contatos via CSV (colunas: nome, email, telefone, cargo, empresa, origem, etiquetas). */
 export async function importContacts(rows: Record<string, string>[]): Promise<ActionResult> {
   try {
@@ -111,10 +135,19 @@ export async function importContacts(rows: Record<string, string>[]): Promise<Ac
       return null;
     };
     const companyCache = new Map<string, string>();
+    // quem já existe (mesmo e-mail ou telefone) não é criado de novo: importar o mesmo arquivo duas vezes não duplica
+    const known = new Set((await db.contact.findMany({ where: { orgId: ctx.org.id }, select: { email: true, phone: true, whatsapp: true } })).flatMap(contactKeys));
     let count = 0;
+    let skipped = 0;
     for (const r of rows.slice(0, 5000)) {
       const name = pick(r, "nome", "name", "contato");
       if (!name) continue;
+      const keys = contactKeys({ email: pick(r, "email", "e-mail"), phone: pick(r, "telefone", "phone", "celular"), whatsapp: pick(r, "whatsapp") });
+      if (keys.some((k) => known.has(k))) {
+        skipped++;
+        continue;
+      }
+      for (const k of keys) known.add(k);
       let companyId: string | null = null;
       const companyName = pick(r, "empresa", "company", "organização", "organizacao");
       if (companyName) {
@@ -144,7 +177,7 @@ export async function importContacts(rows: Record<string, string>[]): Promise<Ac
       count++;
     }
     revalidatePath("/", "layout");
-    return { ok: true, message: `${count} contato(s) importado(s)` };
+    return { ok: true, message: `${count} contato(s) importado(s)${skipped ? ` · ${skipped} já existia(m) e foram ignorado(s)` : ""}${rows.length > 5000 ? ` · só as primeiras 5.000 linhas foram lidas` : ""}` };
   } catch (e) {
     return fail(e);
   }

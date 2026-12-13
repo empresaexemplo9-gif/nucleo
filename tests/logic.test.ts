@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { advanceDate, evalFormula, nextInstallment, RECUR_RESET, recurrenceAnchor, recurrenceOf } from "../src/lib/module-logic";
 import { isOptOut } from "../src/lib/whatsapp/opt-out";
+import { contactKeys, groupByKeys } from "../src/lib/contact-keys";
 import { MODULE_TEMPLATES } from "../src/lib/module-templates";
 import { parseCsv, toCsv } from "../src/lib/csv";
 import { dayStartUtc, localToUtc, monthOf, monthStartUtc, utcToLocal } from "../src/lib/zoned";
@@ -121,4 +122,27 @@ test("WhatsApp: reconhece pedido de descadastro sem confundir com atendimento", 
     assert.equal(isOptOut(t), true, t);
   for (const t of ["cancelar meu pedido", "cancelar o agendamento de amanhã", "quero parar de fumar", "sairá quando?", "paramos por hoje", "bom dia", "", null])
     assert.equal(isOptOut(t), false, String(t));
+});
+
+test("duplicados: o mesmo telefone é reconhecido com máscara, DDI ou sem o nono dígito", () => {
+  const k = (phone: string) => contactKeys({ phone })[0];
+  assert.equal(k("(11) 99999-0000"), k("5511999990000"));
+  assert.equal(k("11 9999-0000"), k("+55 11 99999-0000")); // com e sem o nono dígito
+  assert.notEqual(k("(11) 99999-0000"), k("(21) 99999-0000")); // DDD diferente é outra pessoa
+  assert.deepEqual(contactKeys({ email: " Ana@Exemplo.COM " }), ["e:ana@exemplo.com"]);
+  assert.deepEqual(contactKeys({ email: "sem-arroba", phone: "123" }), []); // dado inválido não vira chave
+});
+
+test("duplicados: agrupa por qualquer chave em comum, inclusive em cadeia", () => {
+  const items = [
+    { id: "a", email: "ana@x.com", phone: "11999990000" },
+    { id: "b", email: null, phone: "(11) 99999-0000" }, // mesmo telefone de a
+    { id: "c", email: "ana@x.com", phone: "21988887777" }, // mesmo e-mail de a
+    { id: "d", email: null, phone: "21 98888-7777" }, // mesmo telefone de c: entra pela cadeia
+    { id: "e", email: "outra@x.com", phone: "31977776666" },
+    { id: "f", email: null, phone: null },
+  ];
+  const groups = groupByKeys(items, contactKeys);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0]!.map((i) => i.id).sort(), ["a", "b", "c", "d"]);
 });

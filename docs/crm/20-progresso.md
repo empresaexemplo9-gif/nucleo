@@ -2,6 +2,23 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 13/12/2026 — Rodada 7: contatos duplicados e mesclagem
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-012 | Ao cadastrar um contato com telefone ou e-mail já existente, o formulário avisa, mostra o cadastro existente e oferece "criar mesmo assim". O telefone é comparado com tolerância a máscara, DDI e nono dígito | Unidade; integração; navegador: aviso exibido, nada criado até confirmar |
+| T-012 | Tela *Contatos → Duplicados* (gestores): grupos com o mesmo telefone ou e-mail, com sugestão de qual manter | Navegador a 1400 px e 390 px |
+| T-012 | Mesclagem: negócios, atividades, notas, histórico, registros (inclusive o campo de contato dentro do registro), propostas, pedidos, contratos e conversas passam para o contato mantido; campos vazios são preenchidos e etiquetas somadas. Os descartados vão para a lixeira e a auditoria guarda o que cada um tinha | Integração (inclusive vendedor e outra empresa recusados, e desfazer pela lixeira); navegador |
+| T-011 (parte) | Importação CSV não recria quem já existe nem linhas repetidas no próprio arquivo, e informa quantos foram ignorados | Integração: importar o mesmo arquivo duas vezes cria 0 na segunda |
+
+Deploy do commit `cdf1823` (LGPD) e os dois jobs do GitHub: concluídos com sucesso.
+
+**Não testado:** desempenho da tela de duplicados com dezenas de milhares de contatos (ela lê até 20 mil e agrupa em memória).
+
+**Limites:** o aviso de duplicado vale para o formulário de contato; criar um contato só pelo nome dentro do formulário de negócio não passa por ele. Empresas duplicadas (mesmo CNPJ) ainda não são tratadas (T-059).
+
+**Não mudou o banco.**
+
 ## 13/12/2026 — Rodada 6: dados pessoais (LGPD)
 
 | Tarefa | Mudança | Como foi verificado |

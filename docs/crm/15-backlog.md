@@ -20,8 +20,8 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-007 | Verificação em duas etapas | P1 | M | 8 | — |
 | T-008 | Cabeçalhos de segurança globais | P1 | P | 1 | — |
 | T-009 | Backup testado e plano de restauração | P1 | P | 1 | acesso ao provedor do banco |
-| T-011 | Importador de contatos, empresas e negócios com prévia | P1 | M | 2 | T-012 |
-| T-012 | Aviso de duplicado e mesclagem assistida | P1 | M | 2 | — |
+| T-011 | Importador de contatos, empresas e negócios com prévia (parte entregue: importação de contatos não duplica) | P1 | M | 2 | — |
+| T-012 | ✅ Aviso de duplicado e mesclagem assistida de contatos (entregue em 13/12) | P1 | M | 2 | — |
 | T-013 | Consentimento por contato e por canal | P2 | M | 2 | — |
 | T-020 | ✅ "Meu dia" (primeira versão entregue em 13/12) | P1 | M | 2 | — |
 | T-021 | ✅ Negócios e conversas esquecidos (dentro do "Meu dia") | P1 | P | 2 | — |
@@ -49,6 +49,8 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-056 | Lixeira: bloquear o acesso direto a anexos de registros excluídos | P2 | P | 1 | T-016 |
 | T-057 | Exclusão da própria conta de usuário, com transferência dos registros | P1 | M | 1 | — |
 | T-058 | Busca do titular em texto livre (notas e títulos) antes de apagar, para revisão manual | P2 | P | 1 | — |
+| T-059 | Empresas duplicadas (mesmo CNPJ ou domínio): aviso e mesclagem | P2 | P | 2 | — |
+| T-060 | Chave de duplicado gravada e indexada no contato, para a tela de duplicados não depender de leitura em memória | P2 | P | 8 | T-005 |
 
 ## Fichas completas
 

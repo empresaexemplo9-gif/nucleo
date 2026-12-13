@@ -46,6 +46,11 @@ export function ContactsTable({ rows, total, page, pageSize, filters, lifecycleC
         description={`${total} ${total === 1 ? "registro" : "registros"} · pessoas com quem sua equipe se relaciona`}
         actions={
           <>
+            {can("MANAGER") && (
+              <Link href="/contacts/duplicates">
+                <Button variant="secondary"><Users className="size-4" /> Duplicados</Button>
+              </Link>
+            )}
             <a href="/api/export/contacts" download>
               <Button variant="secondary"><Download className="size-4" /> Exportar</Button>
             </a>

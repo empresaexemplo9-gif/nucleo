@@ -6,11 +6,12 @@ Ordem recomendada. As quatro primeiras não dependem de nenhuma decisão externa
 
 Entregues em 13/12: T-003, T-004, T-006, T-010, T-014, T-015, T-020 e T-021. **Todos os P0 que não dependem de decisão externa estão entregues.** Seguem, em P1:
 
-1. **T-012** aviso de duplicado e mesclagem (a auditoria permite registrar o "antes").
+Entregue depois: T-012 (duplicados e mesclagem).
+
+1. **T-040** instrumentação de uso, para medir se o "Meu dia" aumenta o uso semanal.
 2. **T-053** ampliar os testes de integração para WhatsApp, propostas e contratos.
 3. **T-034** fuso da empresa sem variável global e **T-035** paginação do painel e dos relatórios.
-4. **T-040** instrumentação de uso, para medir se o "Meu dia" aumenta o uso semanal.
-5. **T-022** distribuição de leads e tempo de primeira resposta.
+4. **T-022** distribuição de leads e tempo de primeira resposta.
 
 ## Decisões que travam tarefas P0
 
