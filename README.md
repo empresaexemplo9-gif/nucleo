@@ -98,7 +98,9 @@ Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · Prisma 
 
 **Agendador (lembretes, follow-ups e mensagens agendadas):** `vercel.json` chama `/api/cron/automations` uma vez por dia, que é o limite do plano Hobby da Vercel. No plano Pro, troque o `schedule` para `*/5 * * * *`; no Hobby, aponte um agendador externo (cron-job.org, GitHub Actions…) para a mesma URL a cada 5 minutos, enviando o cabeçalho `Authorization: Bearer <CRON_SECRET>`. Como complemento, a fila também é processada enquanto alguém usa o sistema.
 
-**WhatsApp:** o webhook a cadastrar no app da Meta é `https://<seu-domínio>/api/public/whatsapp/webhook`; o token de verificação aparece em *Configurações → WhatsApp* depois de conectar. Fora da janela de 24h desde a última mensagem do cliente, a Meta só aceita **modelos aprovados** — informe o nome do modelo na automação.
+**WhatsApp pelo cadastro incorporado (recomendado):** com `META_APP_ID`, `META_APP_SECRET`, `META_SIGNUP_URL` e `WHATSAPP_VERIFY_TOKEN` definidos, toda empresa — as atuais e as novas — ganha em *Ajustes → WhatsApp* o botão **Conectar com a Meta**. O administrador faz o cadastro na Meta, volta para o sistema e confirma o número; o app da plataforma é inscrito na conta dele e um único webhook atende todas as empresas. A URL de retorno a cadastrar na Meta é `https://<seu-domínio>/settings/whatsapp`.
+
+**WhatsApp com app próprio (manual):** o webhook a cadastrar no app da Meta é `https://<seu-domínio>/api/public/whatsapp/webhook`; o token de verificação aparece em *Configurações → WhatsApp* depois de conectar. Fora da janela de 24h desde a última mensagem do cliente, a Meta só aceita **modelos aprovados** — informe o nome do modelo na automação.
 
 **Domínio por cliente (whitelabel):** adicione o domínio do cliente em *Settings → Domains* da Vercel e informe o mesmo domínio em *Configurações → Marca* dentro da empresa do cliente.
 

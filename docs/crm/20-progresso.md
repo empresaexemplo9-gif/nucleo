@@ -2,6 +2,27 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 13/12/2026 — Rodada 8: WhatsApp pelo cadastro incorporado da Meta, para todas as empresas
+
+Pedido do responsável: o retorno do cadastro incorporado deve funcionar como recurso geral, para todas as empresas atuais e futuras.
+
+| Mudança | Como foi verificado |
+|---|---|
+| *Ajustes → WhatsApp* mostra **Conectar com a Meta** para o administrador de qualquer empresa (quando as variáveis do app estão definidas) | Navegador a 1400 px e 390 px |
+| Retorno do cadastro: o código é trocado pelo token, o sistema lista os números compartilhados e só conecta depois que a pessoa confirma o número | Integração contra uma API da Meta **simulada**; navegador para os estados de erro |
+| O token só é aceito se foi emitido para o app da plataforma; número já conectado a outra empresa não é oferecido; o tíquete de conexão é cifrado, vale 15 minutos e só serve para a empresa e o usuário que iniciaram | Integração |
+| O app é inscrito na conta do cliente (para receber mensagens) e a conexão é registrada na auditoria | Integração |
+| Webhook único para todas as empresas (`WHATSAPP_VERIFY_TOKEN`), mantendo o token próprio de quem usa app separado | Integração |
+
+**Não testado, e é o principal risco:** o fluxo real com a Meta. Não há credenciais do app neste ambiente e a rede bloqueia a Meta. Em especial:
+- **Não encontrei documentação pública sobre o que o link hospedado devolve na URL de retorno.** O código assume o parâmetro `code` (padrão OAuth). Se a Meta devolver outra coisa, a tela mostra o erro e nada é conectado; será preciso ajustar `startEmbeddedSignup`.
+- O registro do número na API (com PIN) não é feito pelo sistema: supõe-se que o cadastro da Meta deixa o número pronto. Se o primeiro envio falhar por número não registrado, falta esse passo (T-061).
+- O acesso avançado do app está em análise na Meta; até a aprovação, o link só funciona para empresas em que o dono do app é administrador.
+
+**Limite:** a URL de retorno é única (`nucleo-crm-phi.vercel.app/settings/whatsapp`). Empresas que usam domínio próprio precisam estar logadas nesse endereço para concluir.
+
+**Não mudou o banco.**
+
 ## 13/12/2026 — Rodada 7: contatos duplicados e mesclagem
 
 | Tarefa | Mudança | Como foi verificado |

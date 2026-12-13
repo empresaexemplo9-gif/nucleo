@@ -11,6 +11,9 @@ import { conversationForContact, getAccount, queueMessage } from "@/lib/whatsapp
 import { notify } from "@/lib/notify";
 import { transferDeals } from "@/lib/transfer";
 import { fail, numOr, str } from "./helpers";
+import { exchangeSignupCode, numbersOfToken, signupConfig, subscribeApp, type SignupNumber } from "@/lib/whatsapp/signup";
+import { publicBaseUrl } from "@/lib/password-reset";
+import { audit } from "@/lib/audit";
 import type { ActionResult } from "@/components/use-action";
 
 const done = (message: string, id?: string): ActionResult => {
@@ -214,6 +217,75 @@ export async function transferWhatsappConversation(conversationId: string, toId:
     if (toId !== ctx.user.id)
       await notify(ctx.org.id, [toId], { type: "WHATSAPP", title: `Conversa no WhatsApp transferida para você: ${conv.name || conv.phone}`, body: `Transferida por ${ctx.user.name}`, href: `/whatsapp?c=${conv.id}` });
     return done(toId === ctx.user.id ? "Você assumiu o atendimento" : `Atendimento transferido para ${to.user.name}`);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ------------------------- Cadastro incorporado da Meta ------------------------- */
+
+type SignupStart = { ok: true; ticket: string; numbers: { id: string; display: string; name: string }[] } | { ok: false; error: string };
+/** O token fica cifrado na mão do navegador por poucos minutos, preso à empresa e ao usuário que iniciou. */
+type Ticket = { token: string; orgId: string; userId: string; exp: number; numbers: SignupNumber[] };
+const TICKET_MINUTES = 15;
+
+/**
+ * Retorno do cadastro incorporado: troca o código pelo token e lista os números que o cliente compartilhou.
+ * Ainda não conecta nada: a conexão exige a confirmação do número em `finishEmbeddedSignup`.
+ * Administradores da própria empresa podem concluir (o número é deles).
+ */
+export async function startEmbeddedSignup(code: string): Promise<SignupStart> {
+  try {
+    const ctx = await requireRole("ADMIN");
+    if (!signupConfig()) return { ok: false, error: "O cadastro incorporado ainda não está configurado nesta instalação. A equipe da plataforma conclui a conexão." };
+    if (!/^[\w\-.~%#=+/]{10,2000}$/.test(code)) return { ok: false, error: "Código de retorno inválido" };
+    const base = await publicBaseUrl();
+    const exchanged = await exchangeSignupCode(code, base ? `${base}/settings/whatsapp` : null);
+    if (!exchanged.ok) return { ok: false, error: `A Meta não aceitou o código de retorno (ele vale por pouco tempo e só uma vez). Refaça o cadastro pelo link. Detalhe: ${exchanged.error}` };
+    const found = await numbersOfToken(exchanged.token);
+    if (!found.ok) return { ok: false, error: found.error };
+    // números já conectados a outra empresa não são oferecidos
+    const taken = new Set((await db.whatsappAccount.findMany({ where: { phoneNumberId: { in: found.numbers.map((n) => n.id) }, orgId: { not: ctx.org.id } }, select: { phoneNumberId: true } })).map((a) => a.phoneNumberId));
+    const numbers = found.numbers.filter((n) => !taken.has(n.id));
+    if (!numbers.length) return { ok: false, error: found.numbers.length ? "O número compartilhado já está conectado a outra empresa." : "A conta compartilhada ainda não tem número de telefone. Conclua o registro do número na Meta e refaça o cadastro." };
+    const ticket: Ticket = { token: exchanged.token, orgId: ctx.org.id, userId: ctx.user.id, exp: Date.now() + TICKET_MINUTES * 60_000, numbers };
+    return { ok: true, ticket: encrypt(JSON.stringify(ticket)), numbers: numbers.map((n) => ({ id: n.id, display: n.display, name: n.name })) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Não foi possível concluir" };
+  }
+}
+
+/** Conecta à empresa o número escolhido no retorno do cadastro incorporado. */
+export async function finishEmbeddedSignup(ticketEnc: string, phoneNumberId: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("ADMIN");
+    const cfg = signupConfig();
+    if (!cfg) return { ok: false, error: "O cadastro incorporado não está configurado." };
+    let t: Ticket;
+    try {
+      t = JSON.parse(decrypt(ticketEnc)) as Ticket;
+    } catch {
+      return { ok: false, error: "Sessão de conexão inválida. Refaça o cadastro pelo link." };
+    }
+    if (t.orgId !== ctx.org.id || t.userId !== ctx.user.id) return { ok: false, error: "Esta conexão foi iniciada em outra empresa ou por outro usuário." };
+    if (t.exp < Date.now()) return { ok: false, error: "A conexão expirou. Refaça o cadastro pelo link." };
+    const n = t.numbers.find((x) => x.id === phoneNumberId);
+    if (!n) return { ok: false, error: "Número inválido" };
+    const taken = await db.whatsappAccount.findFirst({ where: { phoneNumberId: n.id, orgId: { not: ctx.org.id } }, select: { id: true } });
+    if (taken) return { ok: false, error: "Este número já está conectado a outra empresa." };
+    const info = await fetchPhoneInfo(n.id, t.token);
+    if (!info.ok) return { ok: false, error: `A Meta recusou o acesso ao número: ${info.error}` };
+    const sub = await subscribeApp(n.wabaId, t.token);
+    const data = { phoneNumberId: n.id, displayPhone: info.displayPhone || n.display || null, tokenEnc: encrypt(t.token), appSecretEnc: encrypt(cfg.appSecret), active: true };
+    await db.whatsappAccount.upsert({ where: { orgId: ctx.org.id }, update: data, create: { ...data, orgId: ctx.org.id, verifyToken: randomBytes(24).toString("hex") } });
+    await audit(ctx, { action: "WHATSAPP_CONNECT", entity: "WHATSAPP", entityId: n.id, label: data.displayPhone ?? n.id, data: { via: "cadastro incorporado", inscricao_webhook: sub.ok } });
+    revalidatePath("/settings/whatsapp");
+    return {
+      ok: true,
+      message: sub.ok
+        ? `WhatsApp conectado: ${data.displayPhone ?? n.id}`
+        : `WhatsApp conectado: ${data.displayPhone ?? n.id}. Atenção: a Meta não confirmou a inscrição para receber mensagens (${sub.error}). Avise a equipe da plataforma.`,
+    };
   } catch (e) {
     return fail(e);
   }

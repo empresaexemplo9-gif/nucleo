@@ -5,6 +5,7 @@ import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/component
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toast";
 import { disconnectWhatsapp, saveWhatsappBot, saveWhatsappConnection } from "@/actions/whatsapp";
+import { EmbeddedSignup, type SignupProps } from "./embedded-signup";
 import { DEFAULT_BOT, type BotConfig, type BotOption } from "@/lib/whatsapp/bot-config";
 
 type Account = {
@@ -34,7 +35,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function WhatsappSettings({ account, webhookUrl, cronReady, ai, superadmin }: { account: Account | null; webhookUrl: string; cronReady: boolean; ai: { plan: boolean; key: boolean }; superadmin: boolean }) {
+export function WhatsappSettings({ account, webhookUrl, cronReady, ai, superadmin, signup }: { account: Account | null; webhookUrl: string; cronReady: boolean; ai: { plan: boolean; key: boolean }; superadmin: boolean; signup: SignupProps }) {
   const { run, pending } = useAction();
   const bot = account?.bot ?? DEFAULT_BOT;
   const [mode, setMode] = useState(account?.botMode ?? "MENU");
@@ -54,8 +55,9 @@ export function WhatsappSettings({ account, webhookUrl, cronReady, ai, superadmi
           {account ? <Badge color="var(--ok)" dot>Conectado{account.displayPhone ? ` · ${account.displayPhone}` : ""}</Badge> : <Badge dot>Não conectado</Badge>}
         </div>
 
+        <EmbeddedSignup signup={signup} connected={!!account} />
         {!superadmin ? (
-          <p className="text-sm text-muted">A conexão do número é feita pela equipe da plataforma na implantação.{account ? "" : " Ainda não há número conectado."}</p>
+          <p className="text-sm text-muted">{signup.ready && signup.url ? "Problemas para conectar? A equipe da plataforma também pode fazer a conexão por você." : `A conexão do número é feita pela equipe da plataforma na implantação.${account ? "" : " Ainda não há número conectado."}`}</p>
         ) : (
         <>
         <details className="mb-4 rounded-lg border border-line p-3 text-sm" open={!account}>

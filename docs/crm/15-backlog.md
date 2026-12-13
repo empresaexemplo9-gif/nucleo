@@ -51,6 +51,7 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-058 | Busca do titular em texto livre (notas e títulos) antes de apagar, para revisão manual | P2 | P | 1 | — |
 | T-059 | Empresas duplicadas (mesmo CNPJ ou domínio): aviso e mesclagem | P2 | P | 2 | — |
 | T-060 | Chave de duplicado gravada e indexada no contato, para a tela de duplicados não depender de leitura em memória | P2 | P | 8 | T-005 |
+| T-061 | Cadastro incorporado: validar o fluxo real com a Meta; registrar o número pela API se necessário; retorno para empresas com domínio próprio | P1 | P | 3 | credenciais do app e aprovação da Meta |
 
 ## Fichas completas
 

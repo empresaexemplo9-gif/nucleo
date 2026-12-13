@@ -12,8 +12,12 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const token = q.get("hub.verify_token");
   if (q.get("hub.mode") !== "subscribe" || !token) return new Response("Requisição inválida", { status: 400 });
-  const account = await db.whatsappAccount.findUnique({ where: { verifyToken: token }, select: { id: true } });
-  if (!account) return new Response("Token inválido", { status: 403 });
+  // um único webhook atende todas as empresas quando o app da plataforma é compartilhado (WHATSAPP_VERIFY_TOKEN);
+  // empresas conectadas com app próprio continuam usando o token gerado para elas
+  const shared = process.env.WHATSAPP_VERIFY_TOKEN;
+  const sharedOk = !!shared && shared.length >= 16 && token.length === shared.length && timingSafeEqual(Buffer.from(token), Buffer.from(shared));
+  const account = sharedOk ? null : await db.whatsappAccount.findUnique({ where: { verifyToken: token }, select: { id: true } });
+  if (!sharedOk && !account) return new Response("Token inválido", { status: 403 });
   return new Response(q.get("hub.challenge") ?? "", { headers: { "Content-Type": "text/plain" } });
 }
 

@@ -36,6 +36,7 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 | Migrações versionadas no lugar de `db push` | `adr/002-migracoes-versionadas.md` (aprovada, não implementada) |
 | IA assistiva embutida no plano; agentes com teto de gasto | `adr/003-ia-custo-previsivel.md` |
 | WhatsApp só pela API oficial da Meta | `adr/004-whatsapp-oficial.md` |
+| Conexão do WhatsApp pelo cadastro incorporado, disponível para todas as empresas, com um app e um webhook da plataforma | `20-progresso.md`, rodada 8 |
 | Cadastro em empresa existente vira pedido de acesso | Código (`src/actions/auth.ts`) e `20-progresso.md` |
 
 ## Decisões pendentes (dependem do responsável pelo projeto)

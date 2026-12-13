@@ -25,7 +25,7 @@ A meta é para o fim da Fase 4 do roadmap. Não há percentuais de conclusão: c
 | Desempenho | ND | 6 | Não medido | — | Medição | T-052 | P3 |
 | Confiabilidade | 4 | 6 | Lixeira de 30 dias e auditoria; sem monitoramento; backup não verificado | — | Monitoramento e restauração | T-050, T-009 | P1 |
 | Qualidade de código | 6 | 7 | Tipos e lint limpos | — | Arquivos muito grandes | contínuo | P2 |
-| Cobertura de testes | 3 | 5 | 14 de unidade, 22 de integração (isolamento, lixeira, auditoria, LGPD, duplicados), fumaça com 226 rotas | — | WhatsApp, propostas e contratos sem teste | T-053 | P1 |
+| Cobertura de testes | 3 | 5 | 14 de unidade, 27 de integração (isolamento, lixeira, auditoria, LGPD, duplicados, cadastro do WhatsApp), fumaça com 226 rotas | — | WhatsApp, propostas e contratos sem teste | T-053 | P1 |
 | Documentação | 5 | 7 | README e `docs/crm` | — | Documentos 07 a 11 | `21-proximos-passos.md` | P2 |
 | Competitividade | 4 | 6 | À frente em vertical e personalização; atrás em automação, IA e relatórios | RD Station CRM, Kommo | As três áreas atrás | fases 2 a 6 | P1 |
 | Inovação | 3 | 6 | Combinação vertical + WhatsApp + funil é rara; nada exclusivo ainda | — | "Meu dia", custo do WhatsApp | T-020, T-023 | P1 |
@@ -34,7 +34,7 @@ A meta é para o fim da Fase 4 do roadmap. Não há percentuais de conclusão: c
 
 | Indicador | Valor em 13/12/2026 | Como medir |
 |---|---|---|
-| Testes automatizados | 14 de unidade, 22 de integração, 1 de fumaça | `npm test`, `npm run test:integration`, `npm run test:smoke` |
+| Testes automatizados | 14 de unidade, 27 de integração, 1 de fumaça | `npm test`, `npm run test:integration`, `npm run test:smoke` |
 | Rotas sem erro no teste de fumaça | 226 de 226 | `npm run test:smoke` |
 | Defeitos P0 abertos | 4 (T-001, 005, 016, 017), todos dependentes de decisão externa | `15-backlog.md` |
 | Controles de segurança pendentes | 10 | `12-seguranca.md` |
