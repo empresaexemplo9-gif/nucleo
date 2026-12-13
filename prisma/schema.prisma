@@ -116,6 +116,8 @@ model User {
   passwordHash String
   avatarColor  String   @default("#6366f1")
   phone        String?
+  /// Superadmin da plataforma (além dos e-mails fixos em SUPERADMIN_EMAILS): entra em qualquer empresa e implanta módulos
+  superadmin   Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

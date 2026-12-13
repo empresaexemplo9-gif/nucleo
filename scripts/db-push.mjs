@@ -39,6 +39,15 @@ WHERE o.id = p."orgId" AND NOT (o.settings ? 'billingBackfilled') AND o."created
   AND p.billing = 'ONE_TIME' AND p."interval" IS NULL AND p.unit ~* 'm[eê]s$';
 UPDATE "Organization" SET settings = settings || '{"billingBackfilled": true}'::jsonb
 WHERE NOT (settings ? 'billingBackfilled') AND "createdAt" < '2026-11-14';
+
+-- Concessão única: a conta de Marcelo Furtado passa a ser superadmin da plataforma.
+-- Só age se houver exatamente uma conta com esse nome, criada antes desta mudança (um cadastro novo
+-- com o mesmo nome não ganha o acesso), e só enquanto nenhuma conta foi marcada como superadmin.
+-- Depois disso, conceder ou retirar é feito pela tela de usuários.
+UPDATE "User" SET superadmin = true
+WHERE lower(btrim(name)) LIKE 'marcelo%furtado%' AND "createdAt" < '2026-12-12'
+  AND NOT EXISTS (SELECT 1 FROM "User" WHERE superadmin)
+  AND (SELECT count(*) FROM "User" WHERE lower(btrim(name)) LIKE 'marcelo%furtado%' AND "createdAt" < '2026-12-12') = 1;
 `;
 const b = spawnSync("npx", ["prisma", "db", "execute", "--stdin", "--schema", "prisma/schema.prisma"], { input: backfill, stdio: ["pipe", "inherit", "inherit"], env });
 process.exit(b.status ?? 1);

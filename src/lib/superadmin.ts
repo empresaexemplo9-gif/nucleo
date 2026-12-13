@@ -1,7 +1,8 @@
 /**
- * Superadmin da plataforma (DRAP): único acesso que edita a identidade visual e implanta módulos,
- * em qualquer empresa cliente. A lista pode ser trocada pela variável SUPERADMIN_EMAILS
- * (e-mails separados por vírgula) sem mudar o código.
+ * Superadmin da plataforma (DRAP): acesso que edita a identidade visual e implanta módulos,
+ * em qualquer empresa cliente. Vale para os e-mails fixos (trocáveis pela variável SUPERADMIN_EMAILS,
+ * separados por vírgula) e para as contas marcadas como superadmin no banco (User.superadmin),
+ * que um superadmin concede pela tela de usuários.
  */
 const DEFAULT_SUPERADMINS = ["thiagohccarvalho00@gmail.com"];
 
@@ -13,6 +14,11 @@ export function superadminEmails() {
 
 export function isSuperadminEmail(email: string | null | undefined) {
   return !!email && superadminEmails().includes(email.trim().toLowerCase());
+}
+
+/** Conta é superadmin: e-mail fixo da plataforma ou marcada no banco. */
+export function isSuperadminUser(user: { email: string; superadmin?: boolean | null } | null | undefined) {
+  return !!user && (!!user.superadmin || isSuperadminEmail(user.email));
 }
 
 export const SUPERADMIN_ONLY = "Somente o superadmin da plataforma pode fazer esta alteração.";
