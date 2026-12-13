@@ -188,8 +188,30 @@ export function recurrenceOf(option: unknown) {
   return PERIODS.find(([re]) => re.test(option))?.[1] ?? null;
 }
 
-/** Avança uma data "AAAA-MM-DD" ou "AAAA-MM-DDTHH:MM" pelo intervalo, mantendo o dia (ou o último do mês). */
-export function advanceDate(value: string, step: { days?: number; months?: number }) {
+/**
+ * Campos que descrevem UMA ocorrência (pagamento, conciliação, repasse…): na repetição, o próximo registro
+ * nasce com eles em branco, em vez de herdar "pago em" ou "conciliado" do anterior.
+ */
+export const RECUR_RESET_KEYS = new Set(["pago_em", "conciliado", "repassado", "link_pagamento", "documento", "competencia", "multa_juros", "laudo", "solucao"]);
+
+/**
+ * Parcela "2/6" → "3/6". Devolve `done` quando a última parcela foi concluída (não há próxima a gerar).
+ * Textos fora desse formato passam inalterados.
+ */
+export function nextInstallment(value: unknown): { value: unknown; done: boolean } {
+  const m = typeof value === "string" ? /^\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*$/.exec(value) : null;
+  if (!m) return { value, done: false };
+  const n = Number(m[1]);
+  const total = Number(m[2]);
+  return n >= total ? { value, done: true } : { value: `${n + 1}/${total}`, done: false };
+}
+
+/**
+ * Avança uma data "AAAA-MM-DD" ou "AAAA-MM-DDTHH:MM" pelo intervalo, mantendo o dia (ou o último do mês).
+ * `anchorDay` é o dia original do vencimento: sem ele, um vencimento no dia 31 cairia para 28 em fevereiro
+ * e ficaria no dia 28 para sempre.
+ */
+export function advanceDate(value: string, step: { days?: number; months?: number }, anchorDay?: number) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2})?$/.exec(value);
   if (!m) return null;
   let y = Number(m[1]);
@@ -199,7 +221,7 @@ export function advanceDate(value: string, step: { days?: number; months?: numbe
     mo += step.months;
     y += Math.floor(mo / 12);
     mo = ((mo % 12) + 12) % 12;
-    d = Math.min(d, new Date(Date.UTC(y, mo + 1, 0)).getUTCDate());
+    d = Math.min(anchorDay && anchorDay >= 1 && anchorDay <= 31 ? anchorDay : d, new Date(Date.UTC(y, mo + 1, 0)).getUTCDate());
   }
   const dt = new Date(Date.UTC(y, mo, d + (step.days ?? 0)));
   return dt.toISOString().slice(0, 10) + (m[4] ?? "");

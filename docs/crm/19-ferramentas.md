@@ -1,0 +1,51 @@
+# 19 · Ferramentas de qualidade
+
+## O que existe
+
+| Ferramenta | Comando | O que verifica | Quando rodar |
+|---|---|---|---|
+| Verificação completa | `npm run check` | Tipos, lint e testes de unidade | Antes de todo envio |
+| Build | `npm run build` | Compila e sincroniza a estrutura do banco configurado | Antes de todo envio |
+| Testes de unidade | `npm test` | Lógica pura: fuso, repetição, parcelas, fórmulas, CSV (`tests/logic.test.ts`) | A cada mudança em `src/lib` |
+| Teste de fumaça | `npm run test:smoke` | Entra no sistema e abre todas as telas, as três visões de cada módulo e as exportações; falha em erro de servidor ou de JavaScript | Antes de envios grandes |
+
+### Teste de fumaça: como usar
+
+```bash
+BASE_URL=http://localhost:3000 SMOKE_EMAIL=demo@nucleo.app SMOKE_PASSWORD=demo1234 npm run test:smoke
+```
+
+- Precisa do sistema rodando e do Playwright instalado na máquina.
+- Não altera dados, mas **rode só contra banco de demonstração**, nunca contra dados de clientes.
+- Para cobrir os módulos, o usuário precisa ter módulos instalados (um superadmin instala em *Ajustes → Módulos*).
+- Última execução: 222 telas e rotas, 0 problemas (13/12/2026, banco local com os 60 módulos).
+
+## Critérios para considerar uma entrega concluída
+
+Aplicar os que couberem e registrar em `20-progresso.md` os que não puderam ser executados:
+
+- [ ] Fluxo principal testado no navegador, não só compilado
+- [ ] Casos alternativos e erros tratados
+- [ ] Permissões e isolamento entre empresas conferidos
+- [ ] Dados conferidos no banco depois do teste
+- [ ] `npm run check` e `npm run build` passam
+- [ ] Teste de unidade para a lógica nova
+- [ ] Documentação atualizada (`20-progresso.md` e o que mais mudar)
+
+## Ferramentas avaliadas e não criadas
+
+| Ferramenta | Decisão | Motivo |
+|---|---|---|
+| Gerador de módulos e de CRUD | não criar | O sistema de módulos configuráveis já cumpre esse papel em tempo de execução |
+| Biblioteca própria de testes | não criar | O executor de testes do Node (`node:test`) basta e não acrescenta dependência |
+| Teste de isolamento entre empresas | criar (T-006) | Exige chamar as ações de servidor com sessão simulada; ainda não feito |
+| Regressão visual | adiar | Sem equipe de design definindo telas de referência |
+| Teste de acessibilidade automatizado | criar depois de T-010 | axe-core via Playwright é a opção madura |
+| Gerador de dados sintéticos | já existe | `npm run db:seed` (exige as variáveis do `.env` exportadas no terminal) |
+| Avaliação das respostas da IA | criar junto com T-031 | Só faz sentido quando houver mais de um recurso de IA |
+
+## Limitações conhecidas
+
+- Os testes de unidade não tocam o banco. As 110 ações de servidor não têm teste automatizado.
+- Não há esteira de integração contínua: os comandos acima dependem de quem envia (T-010).
+- `npm run db:seed` não lê o `.env` sozinho.

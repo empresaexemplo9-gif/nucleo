@@ -10,7 +10,7 @@ import { slugify } from "@/lib/format";
 import { canEditModule, installTemplate, linkTemplateRefs, moduleRules, newModuleKey, recordCode, syncFromTemplate } from "@/lib/modules";
 import { canFinance, isFinanceModule } from "@/lib/roles";
 import { DATE_TYPES, FIELD_TYPES, MODULE_TEMPLATES, SEGMENT_PACKS } from "@/lib/module-templates";
-import { advanceDate, applyFormulas, evalFormula, recurrenceOf, stockStatus } from "@/lib/module-logic";
+import { advanceDate, applyFormulas, evalFormula, recurrenceOf, stockStatus, nextInstallment, RECUR_RESET_KEYS } from "@/lib/module-logic";
 import { parseGrade } from "@/lib/fashion-colors";
 import { localToUtc, utcToLocal } from "@/lib/zoned";
 import { runRecordAutomations } from "@/lib/automation";
@@ -478,15 +478,28 @@ async function scheduleNext(orgId: string, timeZone: string, m: ModFull, recordI
   const step = recurrenceOf(data[m.recurrenceFieldKey]);
   const due = data[m.dueFieldKey];
   if (!step || typeof due !== "string" || data.__proximo) return null;
-  const nextDue = advanceDate(due, step);
+  // parcelado ("3/6"): a última parcela encerra a série
+  const parcela = nextInstallment(data.parcela);
+  if (parcela.done) return null;
+  // dia original do vencimento, para o dia 31 não virar 28 para sempre depois de fevereiro
+  const anchor = typeof data.__dia === "number" ? data.__dia : Number(due.slice(8, 10));
+  const nextDue = advanceDate(due, step, anchor);
   if (!nextDue) return null;
-  const copy: Record<string, unknown> = { ...data, [m.dueFieldKey]: nextDue };
+  const copy: Record<string, unknown> = { ...data, [m.dueFieldKey]: nextDue, __dia: anchor };
   delete copy.__proximo;
-  // checklists recomeçam desmarcados
-  for (const f of m.fields) if (f.type === "CHECKLIST") copy[f.key] = [];
+  if (parcela.value !== data.parcela) copy.parcela = parcela.value;
+  // o próximo nasce em aberto: checklists desmarcados e dados da ocorrência anterior (pagamento, conciliação, repasse) em branco
+  for (const f of m.fields) {
+    if (f.type === "CHECKLIST") copy[f.key] = [];
+    else if (RECUR_RESET_KEYS.has(f.key) && f.key !== m.dueFieldKey && f.key !== m.recurrenceFieldKey) copy[f.key] = null;
+  }
   applyFormulas([...m.fields].sort((a, b) => a.position - b.position), copy);
   const first = [...m.statuses].sort((a, b) => a.position - b.position).find((s) => !s.isFinal);
   const rec = await db.$transaction(async (tx) => {
+    // trava o registro de origem: dois cliques (ou dois usuários) concluindo ao mesmo tempo geram um único "próximo"
+    await tx.$queryRaw`SELECT id FROM "ModuleRecord" WHERE id = ${r.id} FOR UPDATE`;
+    const fresh = await tx.moduleRecord.findUniqueOrThrow({ where: { id: r.id }, select: { data: true } });
+    if ((fresh.data as Record<string, unknown> | null)?.__proximo) return null;
     const { sequence } = await tx.customModule.update({ where: { id: m.id }, data: { sequence: { increment: 1 } } });
     const created = await tx.moduleRecord.create({
       data: {
@@ -505,6 +518,7 @@ async function scheduleNext(orgId: string, timeZone: string, m: ModFull, recordI
     await tx.moduleRecord.update({ where: { id: r.id }, data: { data: { ...data, __proximo: created.id } as Prisma.InputJsonObject } });
     return created;
   });
+  if (!rec) return null;
   await logEvent({ orgId, type: "RECORD_CREATED", userId, recordId: rec.id, contactId: rec.contactId, companyId: rec.companyId, data: { name: `${m.singular} (repetição de ${recordCode(m.prefix, r.number)})` } });
   await runRecordAutomations(orgId, "RECORD_CREATED", rec.id);
   const label = nextDue.length > 10 ? nextDue.slice(0, 10) : nextDue;

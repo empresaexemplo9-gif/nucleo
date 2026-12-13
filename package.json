@@ -11,7 +11,10 @@
     "db:push": "node scripts/db-push.mjs",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:smoke": "node scripts/smoke.mjs",
+    "check": "tsc --noEmit && eslint && npm test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

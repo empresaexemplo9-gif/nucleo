@@ -26,6 +26,8 @@ export async function acceptProposal(token: string, fd: FormData): Promise<Actio
   try {
     const p = await db.proposal.findUnique({ where: { token } });
     if (!p) return { ok: false, error: "Proposta não encontrada" };
+    // rascunho ainda pode mudar de preço e condições: só vale o aceite de proposta enviada
+    if (p.status === "DRAFT") return { ok: false, error: "Esta proposta ainda não foi enviada pelo vendedor" };
     if (p.status === "ACCEPTED") return { ok: false, error: "Esta proposta já foi aceita" };
     if (p.status === "REJECTED") return { ok: false, error: "Esta proposta foi recusada" };
     if (p.validUntil && p.validUntil < new Date()) return { ok: false, error: "Proposta expirada — solicite uma nova ao vendedor" };
@@ -34,7 +36,7 @@ export async function acceptProposal(token: string, fd: FormData): Promise<Actio
     if (fd.get("agree") !== "on") return { ok: false, error: "Confirme que leu e aceita a proposta" };
     const { ip, userAgent } = await client();
     const upd = await db.proposal.updateMany({
-      where: { id: p.id, status: { notIn: ["ACCEPTED", "REJECTED"] } },
+      where: { id: p.id, status: { notIn: ["DRAFT", "ACCEPTED", "REJECTED"] } },
       data: { status: "ACCEPTED", acceptedAt: new Date(), acceptedName: name.slice(0, 120), acceptedEmail: str(fd, "email"), acceptedDoc: str(fd, "document"), acceptedIp: ip, acceptedAgent: userAgent },
     });
     if (!upd.count) return { ok: false, error: "Esta proposta já foi respondida" };
