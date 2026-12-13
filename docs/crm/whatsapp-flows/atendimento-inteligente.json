@@ -1,0 +1,402 @@
+{
+  "version": "7.3",
+  "data_api_version": "3.0",
+  "routing_model": {
+    "MENU": ["CADASTRO", "CATALOGO", "ORCAMENTO", "AGENDAMENTO", "ACOMPANHAR", "SUPORTE", "ATENDENTE"],
+    "CADASTRO": ["SUCESSO"],
+    "CATALOGO": ["ORCAMENTO"],
+    "ORCAMENTO": ["SUCESSO"],
+    "AGENDAMENTO": ["SUCESSO"],
+    "ACOMPANHAR": ["STATUS"],
+    "SUPORTE": ["SUCESSO"],
+    "ATENDENTE": ["SUCESSO"],
+    "STATUS": [],
+    "SUCESSO": []
+  },
+  "screens": [
+    {
+      "id": "MENU",
+      "title": "Central DRAP",
+      "data": {
+        "saudacao": { "type": "string", "__example__": "Olá! Como podemos ajudar?" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "${data.saudacao}" },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "opcao",
+            "label": "Escolha uma opção",
+            "required": true,
+            "data-source": [
+              { "id": "catalogo", "title": "Conhecer produtos e serviços" },
+              { "id": "orcamento", "title": "Solicitar orçamento" },
+              { "id": "cadastro", "title": "Fazer meu cadastro" },
+              { "id": "agendamento", "title": "Agendar atendimento" },
+              { "id": "acompanhar", "title": "Acompanhar solicitação" },
+              { "id": "suporte", "title": "Suporte técnico" },
+              { "id": "atendente", "title": "Falar com um atendente" }
+            ]
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": { "acao": "menu", "opcao": "${form.opcao}" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "CADASTRO",
+      "title": "Cadastro",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextBody", "text": "Preencha seus dados para agilizar os próximos atendimentos." },
+          { "type": "TextInput", "name": "nome", "label": "Nome completo", "input-type": "text", "required": true },
+          { "type": "TextInput", "name": "email", "label": "E-mail", "input-type": "email", "required": true },
+          { "type": "TextInput", "name": "empresa", "label": "Empresa", "input-type": "text", "required": false },
+          { "type": "TextInput", "name": "cidade", "label": "Cidade", "input-type": "text", "required": false },
+          {
+            "type": "OptIn",
+            "name": "aceite",
+            "label": "Aceito receber contato da DRAP pelo WhatsApp.",
+            "required": true
+          },
+          {
+            "type": "Footer",
+            "label": "Cadastrar",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "cadastro",
+                "nome": "${form.nome}",
+                "email": "${form.email}",
+                "empresa": "${form.empresa}",
+                "cidade": "${form.cidade}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "CATALOGO",
+      "title": "Produtos e serviços",
+      "data": {
+        "servicos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" }
+            }
+          },
+          "__example__": [
+            { "id": "crm", "title": "Núcleo CRM", "description": "CRM com automações de WhatsApp" }
+          ]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextBody", "text": "Escolha o que mais interessa a você." },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "servico",
+            "label": "Serviços",
+            "required": true,
+            "data-source": "${data.servicos}"
+          },
+          {
+            "type": "Footer",
+            "label": "Quero um orçamento",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": { "acao": "catalogo", "servico": "${form.servico}" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ORCAMENTO",
+      "title": "Solicitar orçamento",
+      "data": {
+        "servicos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "title": { "type": "string" } }
+          },
+          "__example__": [{ "id": "crm", "title": "Núcleo CRM" }]
+        },
+        "servico_inicial": { "type": "string", "__example__": "crm" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Dropdown",
+            "name": "servico",
+            "label": "Serviço",
+            "required": true,
+            "init-value": "${data.servico_inicial}",
+            "data-source": "${data.servicos}"
+          },
+          {
+            "type": "TextArea",
+            "name": "descricao",
+            "label": "Descreva o que você precisa",
+            "required": true
+          },
+          {
+            "type": "Dropdown",
+            "name": "prazo",
+            "label": "Prazo desejado",
+            "required": true,
+            "data-source": [
+              { "id": "urgente", "title": "Urgente (até 15 dias)" },
+              { "id": "1mes", "title": "Em até 1 mês" },
+              { "id": "3meses", "title": "Em até 3 meses" },
+              { "id": "sem_prazo", "title": "Sem prazo definido" }
+            ]
+          },
+          { "type": "TextInput", "name": "nome", "label": "Seu nome", "input-type": "text", "required": true },
+          {
+            "type": "Footer",
+            "label": "Enviar pedido",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "orcamento",
+                "servico": "${form.servico}",
+                "descricao": "${form.descricao}",
+                "prazo": "${form.prazo}",
+                "nome": "${form.nome}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "AGENDAMENTO",
+      "title": "Agendar atendimento",
+      "data": {
+        "data_minima": { "type": "string", "__example__": "2026-12-14" },
+        "data_maxima": { "type": "string", "__example__": "2027-02-14" },
+        "datas_bloqueadas": {
+          "type": "array",
+          "items": { "type": "string" },
+          "__example__": ["2026-12-25"]
+        },
+        "horarios": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "title": { "type": "string" } }
+          },
+          "__example__": [{ "id": "09:00", "title": "09:00" }]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "RadioButtonsGroup",
+            "name": "modalidade",
+            "label": "Como prefere ser atendido?",
+            "required": true,
+            "data-source": [
+              { "id": "online", "title": "Videochamada" },
+              { "id": "presencial", "title": "Presencial em Goiânia" },
+              { "id": "telefone", "title": "Ligação" }
+            ]
+          },
+          {
+            "type": "DatePicker",
+            "name": "data",
+            "label": "Data",
+            "required": true,
+            "min-date": "${data.data_minima}",
+            "max-date": "${data.data_maxima}",
+            "unavailable-dates": "${data.datas_bloqueadas}"
+          },
+          {
+            "type": "Dropdown",
+            "name": "horario",
+            "label": "Horário",
+            "required": true,
+            "data-source": "${data.horarios}"
+          },
+          { "type": "TextInput", "name": "nome", "label": "Seu nome", "input-type": "text", "required": true },
+          { "type": "TextArea", "name": "assunto", "label": "Assunto (opcional)", "required": false },
+          {
+            "type": "Footer",
+            "label": "Agendar",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agendamento",
+                "modalidade": "${form.modalidade}",
+                "data": "${form.data}",
+                "horario": "${form.horario}",
+                "nome": "${form.nome}",
+                "assunto": "${form.assunto}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ACOMPANHAR",
+      "title": "Acompanhar solicitação",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextBody", "text": "Informe o número de protocolo que você recebeu." },
+          { "type": "TextInput", "name": "protocolo", "label": "Protocolo", "input-type": "text", "required": true },
+          {
+            "type": "Footer",
+            "label": "Consultar",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": { "acao": "acompanhar", "protocolo": "${form.protocolo}" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUPORTE",
+      "title": "Suporte técnico",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Dropdown",
+            "name": "produto",
+            "label": "Produto",
+            "required": true,
+            "data-source": [
+              { "id": "crm", "title": "Núcleo CRM" },
+              { "id": "site", "title": "Site ou plataforma" },
+              { "id": "whatsapp", "title": "Automação de WhatsApp" },
+              { "id": "outro", "title": "Outro" }
+            ]
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "urgencia",
+            "label": "Urgência",
+            "required": true,
+            "data-source": [
+              { "id": "alta", "title": "Alta: o sistema parou" },
+              { "id": "media", "title": "Média: atrapalha o trabalho" },
+              { "id": "baixa", "title": "Baixa: dúvida ou melhoria" }
+            ]
+          },
+          { "type": "TextArea", "name": "descricao", "label": "Descreva o problema", "required": true },
+          { "type": "TextInput", "name": "nome", "label": "Seu nome", "input-type": "text", "required": true },
+          {
+            "type": "Footer",
+            "label": "Abrir chamado",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "suporte",
+                "produto": "${form.produto}",
+                "urgencia": "${form.urgencia}",
+                "descricao": "${form.descricao}",
+                "nome": "${form.nome}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ATENDENTE",
+      "title": "Falar com atendente",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextBody", "text": "Conte rapidamente o assunto e um atendente vai continuar a conversa aqui no WhatsApp." },
+          { "type": "TextInput", "name": "nome", "label": "Seu nome", "input-type": "text", "required": true },
+          { "type": "TextArea", "name": "assunto", "label": "Assunto", "required": true },
+          {
+            "type": "Footer",
+            "label": "Chamar atendente",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": { "acao": "atendente", "nome": "${form.nome}", "assunto": "${form.assunto}" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "STATUS",
+      "title": "Status da solicitação",
+      "terminal": true,
+      "data": {
+        "protocolo": { "type": "string", "__example__": "DRAP-123456" },
+        "status_texto": { "type": "string", "__example__": "Em andamento: proposta em elaboração." }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextSubheading", "text": "${data.protocolo}" },
+          { "type": "TextBody", "text": "${data.status_texto}" },
+          {
+            "type": "Footer",
+            "label": "Concluir",
+            "on-click-action": {
+              "name": "complete",
+              "payload": { "acao": "acompanhar", "protocolo": "${data.protocolo}" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUCESSO",
+      "title": "Tudo certo!",
+      "terminal": true,
+      "success": true,
+      "data": {
+        "acao": { "type": "string", "__example__": "orcamento" },
+        "protocolo": { "type": "string", "__example__": "DRAP-123456" },
+        "mensagem": { "type": "string", "__example__": "Recebemos seu pedido. Em breve retornamos por aqui." }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "Recebido!" },
+          { "type": "TextBody", "text": "${data.mensagem}" },
+          { "type": "TextCaption", "text": "${data.protocolo}" },
+          {
+            "type": "Footer",
+            "label": "Concluir",
+            "on-click-action": {
+              "name": "complete",
+              "payload": { "acao": "${data.acao}", "protocolo": "${data.protocolo}" }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

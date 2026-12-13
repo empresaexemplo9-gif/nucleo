@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { ownerScope, requireRole, requireSuperadmin, type Ctx } from "@/lib/auth";
 import { decrypt, encrypt } from "@/lib/crypto";
+import { generateFlowKeyPair } from "@/lib/whatsapp/flow-crypto";
 import { fetchPhoneInfo, listTemplates, type WaTemplateInfo } from "@/lib/whatsapp/client";
 import { resolveBot } from "@/lib/whatsapp/bot-config";
 import { aiAvailable } from "@/lib/whatsapp/ai";
@@ -68,6 +69,20 @@ export async function disconnectWhatsapp(): Promise<ActionResult> {
     await db.whatsappAccount.deleteMany({ where: { orgId: ctx.org.id } });
     await db.whatsappMessage.updateMany({ where: { orgId: ctx.org.id, status: "SCHEDULED" }, data: { status: "CANCELED", error: "WhatsApp desconectado." } });
     return done("WhatsApp desconectado");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Par de chaves RSA do endpoint de WhatsApp Flows: a privada fica cifrada no banco, a pública vai para a Meta. */
+export async function generateFlowKeys(): Promise<ActionResult> {
+  try {
+    const ctx = await requireSuperadmin();
+    const account = await getAccount(ctx.org.id);
+    if (!account) return { ok: false, error: "Conecte o WhatsApp antes de ativar os Flows." };
+    const { publicKey, privateKey } = generateFlowKeyPair();
+    await db.whatsappAccount.update({ where: { id: account.id }, data: { flowPrivateKeyEnc: encrypt(privateKey), flowPublicKey: publicKey } });
+    return done("Chaves do Flow geradas. Cadastre a chave pública na Meta.");
   } catch (e) {
     return fail(e);
   }

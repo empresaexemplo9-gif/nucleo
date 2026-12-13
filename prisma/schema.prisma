@@ -105,6 +105,7 @@ model Organization {
   /// Última varredura das automações agendadas (lembretes e follow-ups)
   automationTickAt  DateTime?
   whatsappAccount   WhatsappAccount?
+  flowSubmissions   WhatsappFlowSubmission[]
   conversations     WhatsappConversation[]
   whatsappMessages  WhatsappMessage[]
   auditLogs         AuditLog[]
@@ -112,18 +113,18 @@ model Organization {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  avatarColor  String   @default("#6366f1")
-  phone        String?
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  avatarColor       String    @default("#6366f1")
+  phone             String?
   /// Superadmin da plataforma (além dos e-mails fixos em SUPERADMIN_EMAILS): entra em qualquer empresa e implanta módulos
-  superadmin   Boolean  @default(false)
+  superadmin        Boolean   @default(false)
   /// Última troca de senha: sessões emitidas antes deste instante deixam de valer
   passwordChangedAt DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   passwordResets  PasswordReset[]
   memberships     Membership[]
@@ -158,16 +159,16 @@ model PasswordReset {
 }
 
 model Membership {
-  id        String       @id @default(cuid())
-  userId    String
-  orgId     String
-  role      Role         @default(SALES)
-  active    Boolean      @default(true)
+  id          String       @id @default(cuid())
+  userId      String
+  orgId       String
+  role        Role         @default(SALES)
+  active      Boolean      @default(true)
   /// Pedido de acesso pelo cadastro (mesmo nome de empresa), aguardando a administração
   requestedAt DateTime?
-  createdAt DateTime     @default(now())
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@unique([userId, orgId])
 }
@@ -902,9 +903,35 @@ model WhatsappAccount {
   botMode           String       @default("MENU")
   /// Saudação, opções do menu, mensagens padrão e instruções da IA
   botConfig         Json         @default("{}")
+  /// Chave privada RSA (PEM) do endpoint de WhatsApp Flows, cifrada (AES-256-GCM)
+  flowPrivateKeyEnc String?
+  /// Chave pública correspondente, para registrar na Meta
+  flowPublicKey     String?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+/// Pedido feito pelo cliente dentro de um WhatsApp Flow (cadastro, orçamento, agendamento, suporte, atendente)
+model WhatsappFlowSubmission {
+  id             String       @id @default(cuid())
+  orgId          String
+  /// Protocolo mostrado ao cliente (ex.: DRAP-4F7K2Q)
+  protocol       String
+  /// cadastro, orcamento, agendamento, suporte ou atendente
+  action         String
+  data           Json         @default("{}")
+  /// RECEBIDO, EM_ANDAMENTO, CONCLUIDO
+  status         String       @default("RECEBIDO")
+  flowToken      String?
+  /// Conversa ligada quando a resposta final do Flow chega pelo webhook
+  conversationId String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, protocol])
+  @@index([orgId, createdAt])
 }
 
 model WhatsappConversation {

@@ -4,7 +4,7 @@ import { Bot, Check, Copy, MessageCircle, Plus, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toast";
-import { disconnectWhatsapp, saveWhatsappBot, saveWhatsappConnection } from "@/actions/whatsapp";
+import { disconnectWhatsapp, generateFlowKeys, saveWhatsappBot, saveWhatsappConnection } from "@/actions/whatsapp";
 import { EmbeddedSignup, type SignupProps } from "./embedded-signup";
 import { DEFAULT_BOT, type BotConfig, type BotOption } from "@/lib/whatsapp/bot-config";
 
@@ -18,6 +18,7 @@ type Account = {
   botEnabled: boolean;
   botMode: string;
   bot: BotConfig;
+  flowPublicKey: string | null;
 };
 
 function CopyRow({ label, value }: { label: string; value: string }) {
@@ -35,7 +36,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function WhatsappSettings({ account, webhookUrl, cronReady, ai, superadmin, signup }: { account: Account | null; webhookUrl: string; cronReady: boolean; ai: { plan: boolean; key: boolean }; superadmin: boolean; signup: SignupProps }) {
+export function WhatsappSettings({ account, webhookUrl, flowUrl, cronReady, ai, superadmin, signup }: { account: Account | null; webhookUrl: string; flowUrl: string; cronReady: boolean; ai: { plan: boolean; key: boolean }; superadmin: boolean; signup: SignupProps }) {
   const { run, pending } = useAction();
   const bot = account?.bot ?? DEFAULT_BOT;
   const [mode, setMode] = useState(account?.botMode ?? "MENU");
@@ -112,6 +113,26 @@ export function WhatsappSettings({ account, webhookUrl, cronReady, ai, superadmi
                 O agendador ainda não está ativo no servidor (variável <code>CRON_SECRET</code>). Sem ele, lembretes e mensagens agendadas só são processados enquanto alguém usa o sistema.
               </p>
             )}
+          </div>
+        )}
+        {account && superadmin && (
+          <div className="mt-5 space-y-3 rounded-lg bg-surface-2 p-4">
+            <p className="text-sm font-medium">WhatsApp Flows — formulários dentro do WhatsApp</p>
+            <p className="text-xs text-muted">No Gerenciador do WhatsApp, abra o Flow e, em <b>Endpoint</b>, informe a URL e a chave pública abaixo. Os pedidos feitos no Flow chegam na caixa de entrada com um protocolo.</p>
+            {account.flowPublicKey ? (
+              <>
+                <CopyRow label="URL do endpoint" value={flowUrl} />
+                <div>
+                  <p className="mb-1 text-xs font-medium text-fg-2">Chave pública</p>
+                  <Textarea readOnly rows={4} value={account.flowPublicKey} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-fg-2">Gere o par de chaves para ativar o endpoint.</p>
+            )}
+            <Button type="button" variant="secondary" loading={pending} onClick={() => (!account.flowPublicKey || confirm("Gerar novas chaves? A chave pública atual deixa de valer e precisa ser cadastrada de novo na Meta.")) && run(() => generateFlowKeys())}>
+              {account.flowPublicKey ? "Gerar novas chaves" : "Gerar chaves do Flow"}
+            </Button>
           </div>
         )}
       </Card>

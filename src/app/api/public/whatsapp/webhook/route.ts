@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { db } from "@/lib/db";
 import { decrypt } from "@/lib/crypto";
 import { runBot } from "@/lib/whatsapp/bot";
+import { describeFlowReply, linkFlowSubmission } from "@/lib/whatsapp/flow-service";
 import { queueMessage, receiveMessage, receiveStatus, type Inbound } from "@/lib/whatsapp/service";
 
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
   return new Response(q.get("hub.challenge") ?? "", { headers: { "Content-Type": "text/plain" } });
 }
 
-type WaMessage = { id: string; from: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } };
+type WaMessage = { id: string; from: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { type?: string; button_reply?: { title?: string }; list_reply?: { title?: string }; nfm_reply?: { response_json?: string } } };
 type WaValue = {
   metadata?: { phone_number_id?: string };
   contacts?: { wa_id?: string; profile?: { name?: string } }[];
@@ -57,11 +58,17 @@ export async function POST(req: Request) {
 
     for (const s of value.statuses ?? []) await receiveStatus(account.orgId, { id: s.id, status: s.status, error: s.errors?.[0]?.message || s.errors?.[0]?.title });
     for (const m of value.messages ?? []) {
-      const text = textOf(m).trim();
+      // resposta final de um WhatsApp Flow: vira um resumo do pedido na caixa de entrada
+      const flowReply = m.type === "interactive" && m.interactive?.nfm_reply ? await describeFlowReply(account.orgId, m.interactive.nfm_reply.response_json) : null;
+      const text = (flowReply?.text ?? textOf(m)).trim();
       if (!text) continue;
       const inbound: Inbound = { waId: m.id, from: m.from, text: text.slice(0, 4000), name: value.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? value.contacts?.[0]?.profile?.name };
       const got = await receiveMessage(account, inbound);
       if (!got) continue;
+      if (flowReply) {
+        await linkFlowSubmission(account.orgId, flowReply.protocol, got.conversation.id);
+        continue; // o pedido já foi tratado dentro do Flow; o chatbot não responde
+      }
       // responde depois de confirmar o recebimento: a Meta reenvia se o webhook demorar
       after(async () => {
         try {

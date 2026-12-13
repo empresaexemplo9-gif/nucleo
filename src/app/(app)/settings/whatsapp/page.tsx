@@ -21,6 +21,7 @@ export default async function WhatsappSettingsPage({ searchParams }: { searchPar
     <WhatsappSettings
       signup={{ ready: !!signupConfig(), url: signupUrl, code: sp.code ?? null, error: sp.error ? (sp.error_description ?? sp.error).slice(0, 200) : null }}
       webhookUrl={`${origin}/api/public/whatsapp/webhook`}
+      flowUrl={account ? `${origin}/api/public/whatsapp/flow/${account.id}` : ""}
       cronReady={!!process.env.CRON_SECRET}
       superadmin={ctx.superadmin}
       ai={{ plan: ctx.settings.modules.aiBot, key: aiAvailable() }}
@@ -35,6 +36,7 @@ export default async function WhatsappSettingsPage({ searchParams }: { searchPar
           botEnabled: account.botEnabled,
           botMode: account.botMode,
           bot: resolveBot(account.botConfig),
+          flowPublicKey: account.flowPublicKey,
         }
       }
     />

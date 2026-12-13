@@ -2,6 +2,18 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 13/12/2026 — Rodada 9: WhatsApp Flows com endpoint
+
+| Mudança | Como foi verificado |
+|---|---|
+| Endpoint de WhatsApp Flows por número: `/api/public/whatsapp/flow/[id da conta]`. Confere a assinatura do app (432 se inválida), decifra no padrão da Meta (RSA-OAEP/SHA-256 + AES-128-GCM; 421 se a chave não bater) e responde ao ping de integridade | Unidade (ida e volta cifrada simulando a Meta); ponta a ponta no servidor local com requisição assinada: ping, abertura, catálogo, orçamento, consulta de protocolo, sem assinatura (432) e chave errada (421) |
+| Regras do Flow "Atendimento Inteligente": menu, catálogo (vem dos produtos ativos da empresa), orçamento, cadastro, agendamento (amanhã a 60 dias, sem fim de semana, de hora em hora no horário de envio da conta), acompanhamento por protocolo, suporte e atendente. Cada pedido vira um `WhatsappFlowSubmission` com protocolo | Unidade (7 testes); ponta a ponta local: pedido gravado com os campos esperados |
+| Resposta final do Flow (mensagem `nfm_reply`) entra na caixa de entrada como resumo do pedido, ligada à conversa; o chatbot não responde a ela | Tipos e build. **Não testado** com uma mensagem real da Meta |
+| *Configurações → WhatsApp* (superadmin): botão para gerar o par de chaves; a privada fica cifrada no banco e a tela mostra a URL do endpoint e a chave pública para cadastrar na Meta | Navegador (banco local, 1300 px): chaves geradas, URL e chave exibidas, sem erro de JavaScript |
+
+**Banco (aditivo):** colunas opcionais `flowPrivateKeyEnc` e `flowPublicKey` em `WhatsappAccount`; tabela nova `WhatsappFlowSubmission`.
+
+**Não testado:** o Flow aberto num celular de verdade e a verificação de integridade feita pela própria Meta (dependem da publicação em produção). A troca de status do pedido (RECEBIDO → EM_ANDAMENTO → CONCLUIDO) ainda não tem tela; por enquanto todo pedido fica como RECEBIDO.
 ## 13/12/2026 — Rodada 8: WhatsApp pelo cadastro incorporado da Meta, para todas as empresas
 
 Pedido do responsável: o retorno do cadastro incorporado deve funcionar como recurso geral, para todas as empresas atuais e futuras.
