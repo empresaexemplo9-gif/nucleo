@@ -3,6 +3,7 @@ import { resolveSettings } from "./labels";
 import { db } from "./db";
 import { logEvent } from "./events";
 import { money } from "./format";
+import { dayKeyOffset, localToUtc } from "./zoned";
 import { managers, notify } from "./notify";
 import { render, TRIGGERS, type AutomationConfig, type AutomationTrigger } from "./automation-defs";
 import { conversationForContact, queueMessage, type Guard } from "./whatsapp/service";
@@ -68,9 +69,8 @@ export async function executeRule(org: OrgInfo, rule: Automation, t: Target) {
   const txt = (s: string | undefined | null) => render(s ?? "", vars).trim();
   switch (rule.action) {
     case "CREATE_ACTIVITY": {
-      const due = new Date();
-      due.setDate(due.getDate() + Number(c.daysOffset ?? 0));
-      due.setHours(9, 0, 0, 0);
+      // 9h da manhã no fuso da empresa, N dias à frente
+      const due = localToUtc(`${dayKeyOffset(new Date(), org.timezone, Number(c.daysOffset ?? 0))}T09:00`, org.timezone)!;
       await db.activity.create({
         data: {
           orgId,

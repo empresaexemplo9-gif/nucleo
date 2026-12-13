@@ -9,6 +9,8 @@ function key() {
 }
 
 export type SessionPayload = { uid: string; oid: string };
+/** Sessão verificada: inclui o instante de emissão (segundos), usado para invalidar sessões antigas. */
+export type VerifiedSession = SessionPayload & { iat: number };
 
 export async function signSession(payload: SessionPayload) {
   return new SignJWT(payload)
@@ -18,12 +20,12 @@ export async function signSession(payload: SessionPayload) {
     .sign(key());
 }
 
-export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
+export async function verifySession(token: string | undefined): Promise<VerifiedSession | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
     if (typeof payload.uid !== "string" || typeof payload.oid !== "string") return null;
-    return { uid: payload.uid, oid: payload.oid };
+    return { uid: payload.uid, oid: payload.oid, iat: typeof payload.iat === "number" ? payload.iat : 0 };
   } catch {
     return null;
   }

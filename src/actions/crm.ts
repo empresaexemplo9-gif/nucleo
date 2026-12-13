@@ -196,7 +196,7 @@ export async function saveActivity(id: string | null, fd: FormData): Promise<Act
       title,
       type: (str(fd, "type") ?? "TASK") as ActivityType,
       description: str(fd, "description"),
-      dueAt: dateOf(fd, "dueAt"),
+      dueAt: dateOf(fd, "dueAt", ctx.org.timezone),
       duration: str(fd, "duration") ? numOr(fd, "duration") : null,
       assigneeId: (await orgMemberId(ctx.org.id, str(fd, "assigneeId"), id ? (await db.activity.findFirst({ where: { id, orgId: ctx.org.id }, select: { assigneeId: true } }))?.assigneeId : null)) ?? ctx.user.id,
       dealId: await orgDealId(ctx, str(fd, "dealId")),

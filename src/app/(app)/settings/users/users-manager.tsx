@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Copy, Link2, ShieldCheck, UserPlus, X } from "lucide-react";
+import { Copy, KeyRound, Link2, ShieldCheck, UserPlus, X } from "lucide-react";
 import { Avatar, Badge, Button, Card, Field, Input, Modal, Select, Tabs } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toast";
-import { answerAccessRequest, createUserDirect, inviteUser, revokeInvite, setPlatformSuperadmin, updateMember } from "@/actions/settings";
+import { answerAccessRequest, createPasswordResetLink, createUserDirect, inviteUser, revokeInvite, setPlatformSuperadmin, updateMember } from "@/actions/settings";
 import { ROLE_INFO, ROLE_ORDER, roleLabel, type Role } from "@/lib/roles";
 
 type M = { id: string; userId: string; name: string; email: string; color: string; role: string; active: boolean; requested: boolean; platform: boolean; fixed: boolean };
@@ -23,6 +23,16 @@ export function UsersManager({ me, assignable, superadmin, members, invites }: {
     navigator.clipboard.writeText(`${location.origin}/invite/${token}`);
     toast("Link copiado!");
   };
+
+  // link de redefinição de senha: copiado para a área de transferência (ou exibido, se o navegador bloquear a cópia)
+  const resetLink = (m: M) =>
+    confirm(`Gerar um link para ${m.name} criar uma nova senha? Entregue o link só a essa pessoa.`) &&
+    run(() => createPasswordResetLink(m.id), {
+      onSuccess: (r) => {
+        const url = `${location.origin}/reset/${r.id}`;
+        navigator.clipboard.writeText(url).catch(() => window.prompt("Copie o link de redefinição:", url));
+      },
+    });
 
   return (
     <div className="space-y-4">
@@ -93,6 +103,11 @@ export function UsersManager({ me, assignable, superadmin, members, invites }: {
                 </Select>
               ) : (
                 <Badge>{roleLabel(m.role)}</Badge>
+              )}
+              {canEdit(m) && m.active && (
+                <Button size="sm" variant="ghost" disabled={pending} trail={<KeyRound className="size-3.5" />} title="Gera um link de uso único para a pessoa criar uma nova senha" onClick={() => resetLink(m)}>
+                  Redefinir senha
+                </Button>
               )}
               {canEdit(m) && (
                 <Button size="sm" variant="ghost" onClick={() => run(() => updateMember(m.id, { active: !m.active }))}>

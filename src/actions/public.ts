@@ -6,7 +6,7 @@ import { code } from "@/lib/commerce";
 import { afterAcceptance, maybeCompleteContract } from "@/lib/commerce-server";
 import { managers, notify } from "@/lib/notify";
 import type { ActionResult } from "@/components/use-action";
-import { fail, str } from "./helpers";
+import { fail, moneyOf, str } from "./helpers";
 import type { Prisma } from "@prisma/client";
 import { formSettings, PUBLIC_TYPES } from "@/lib/module-public";
 import { applyFormulas } from "@/lib/module-logic";
@@ -148,7 +148,7 @@ export async function submitModuleForm(token: string, fd: FormData): Promise<Act
       const s = str(fd, key)?.slice(0, 4000) ?? null;
       if (f.type === "MULTISELECT") v = fd.getAll(key).map(String).filter((x) => f.options.includes(x));
       else if (f.type === "SELECT") v = s && f.options.includes(s) ? s : null;
-      else if (f.type === "NUMBER" || f.type === "CURRENCY") v = s == null ? null : Number(s.replace(/\./g, "").replace(",", "."));
+      else if (f.type === "NUMBER" || f.type === "CURRENCY") v = s == null ? null : moneyOf(fd, key); // aceita "1.75" (campo numérico do navegador) e "1.234,56"
       else if (f.type === "BOOLEAN") v = s === "sim" ? true : s === "não" ? false : null;
       else if (f.type === "DATE") v = s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
       else if (f.type === "DATETIME") v = s && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) ? s : null;

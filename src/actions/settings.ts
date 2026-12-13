@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import type { EntityType, FieldType, Role, StageType } from "@prisma/client";
 import { db } from "@/lib/db";
-import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager } from "@/lib/auth";
+import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager, startSession } from "@/lib/auth";
+import { createResetToken, RESET_TTL_MINUTES } from "@/lib/password-reset";
 import { assignableRoles, roleLabel, ROLE_INFO } from "@/lib/roles";
 import { cleanChecklist } from "@/lib/checklist";
-import { isSuperadminEmail, SUPERADMIN_ONLY } from "@/lib/superadmin";
+import { isSuperadminEmail, SUPERADMIN_ONLY, isSuperadminUser } from "@/lib/superadmin";
 import { slugify } from "@/lib/format";
 import { CRM_FEATURES, DEFAULT_LABELS, type Labels, type OrgSettings } from "@/lib/labels";
 import { RADII, SANS_FONTS, SERIF_FONTS, SURFACES } from "@/lib/theme-options";
@@ -431,6 +432,32 @@ export async function setPlatformSuperadmin(userId: string, on: boolean): Promis
   }
 }
 
+/**
+ * Gera um link de redefinição de senha para um membro da equipe (para quem esqueceu a senha e a instalação
+ * não envia e-mails, ou não tem mais acesso ao e-mail). Quem gera entrega o link à pessoa.
+ * Como a senha vale para a conta inteira, uma empresa só pode gerar o link de quem participa apenas dela:
+ * senão o gestor de uma empresa assumiria o acesso da pessoa nas outras.
+ */
+export async function createPasswordResetLink(membershipId: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireUserManager();
+    const m = await db.membership.findFirst({ where: { id: membershipId, orgId: ctx.org.id }, include: { user: { include: { memberships: { select: { orgId: true } } } } } });
+    if (!m) return { ok: false, error: "Usuário não encontrado" };
+    if (m.userId === ctx.user.id) return { ok: false, error: "Para trocar a própria senha, use Ajustes → Meu perfil" };
+    const denied = roleDenied(ctx, m.role);
+    if (denied) return { ok: false, error: denied };
+    if (!ctx.superadmin) {
+      if (isSuperadminUser(m.user)) return { ok: false, error: SUPERADMIN_ONLY };
+      if (m.user.memberships.some((x) => x.orgId !== ctx.org.id))
+        return { ok: false, error: "Esta pessoa também participa de outra empresa. Ela mesma deve redefinir a senha em “Esqueci minha senha”, na tela de login." };
+    }
+    const token = await createResetToken(m.userId, ctx.user.id);
+    return { ok: true, id: token, message: `Link copiado. Vale por ${RESET_TTL_MINUTES} minutos e só pode ser usado uma vez.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 /** Pedido de acesso feito pelo cadastro: aprovar (com o perfil escolhido) ou recusar. */
 export async function answerAccessRequest(id: string, approve: boolean, role?: Role): Promise<ActionResult> {
   try {
@@ -586,7 +613,7 @@ export async function updateProfile(fd: FormData): Promise<ActionResult> {
     const name = str(fd, "name");
     const current = str(fd, "currentPassword");
     const next = str(fd, "newPassword");
-    const data: { name?: string; avatarColor?: string; phone?: string | null; passwordHash?: string } = {};
+    const data: { name?: string; avatarColor?: string; phone?: string | null; passwordHash?: string; passwordChangedAt?: Date } = {};
     if (name) data.name = name;
     data.avatarColor = str(fd, "avatarColor") ?? undefined;
     data.phone = str(fd, "phone");
@@ -595,8 +622,11 @@ export async function updateProfile(fd: FormData): Promise<ActionResult> {
       const user = await db.user.findUniqueOrThrow({ where: { id: ctx.user.id } });
       if (!current || !(await checkPassword(current, user.passwordHash))) return { ok: false, error: "Senha atual incorreta" };
       data.passwordHash = await hashPassword(next);
+      // encerra as sessões abertas em outros aparelhos; esta é renovada logo abaixo
+      data.passwordChangedAt = new Date();
     }
     await db.user.update({ where: { id: ctx.user.id }, data });
+    if (data.passwordChangedAt) await startSession(ctx.user.id, ctx.org.id);
     return done("Perfil atualizado");
   } catch (e) {
     return fail(e);

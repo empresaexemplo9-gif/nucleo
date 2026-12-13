@@ -8,6 +8,8 @@ import { slugify } from "@/lib/format";
 import { isSuperadminEmail, isSuperadminUser } from "@/lib/superadmin";
 import { findCompanyByName } from "@/lib/company-match";
 import { managers, notify } from "@/lib/notify";
+import { emailEnabled, sendEmail } from "@/lib/email";
+import { consumeReset, createResetToken, publicBaseUrl, RESET_TTL_MINUTES } from "@/lib/password-reset";
 import { str } from "./helpers";
 
 export type FormState = { error?: string; notice?: string } | undefined;
@@ -162,4 +164,45 @@ export async function switchOrg(orgId: string) {
 
 export async function setTheme(theme: "light" | "dark") {
   (await cookies()).set("theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365 });
+}
+
+/* ------------------------- Redefinição de senha ------------------------- */
+
+/**
+ * "Esqueci minha senha": envia o link por e-mail. A resposta é sempre a mesma, exista ou não a conta,
+ * para não revelar quem está cadastrado. No máximo 3 pedidos por hora por conta.
+ */
+export async function requestPasswordReset(_: FormState, fd: FormData): Promise<FormState> {
+  const email = str(fd, "email")?.toLowerCase();
+  if (!email || !/^\S+@\S+\.\S+$/.test(email)) return { error: "Informe um e-mail válido" };
+  if (!emailEnabled())
+    return { notice: "O envio de e-mails não está configurado nesta instalação. Peça a um administrador da sua empresa que gere um link de redefinição em Ajustes → Usuários." };
+  const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true } });
+  if (user) {
+    const recent = await db.passwordReset.count({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
+    const base = await publicBaseUrl();
+    if (recent < 3 && base) {
+      const token = await createResetToken(user.id);
+      await sendEmail(
+        email,
+        "Redefinição de senha",
+        `Olá, ${user.name.split(" ")[0]}.\nRecebemos um pedido para redefinir a sua senha. O link abaixo vale por ${RESET_TTL_MINUTES} minutos e só pode ser usado uma vez.\nSe não foi você, ignore este e-mail: sua senha continua a mesma.`,
+        { label: "Criar nova senha", url: `${base}/reset/${token}` },
+      );
+    }
+  }
+  return { notice: "Se este e-mail tiver uma conta, enviamos um link para criar uma nova senha. Confira também a caixa de spam." };
+}
+
+/** Define a nova senha a partir do link. Todas as sessões abertas da conta são encerradas. */
+export async function resetPassword(_: FormState, fd: FormData): Promise<FormState> {
+  const token = str(fd, "token");
+  const password = str(fd, "password");
+  const confirm = str(fd, "confirm");
+  if (!token) return { error: "Link inválido" };
+  if (!password || password.length < 8) return { error: "A senha deve ter pelo menos 8 caracteres" };
+  if (password !== confirm) return { error: "As senhas não conferem" };
+  const user = await consumeReset(token, password);
+  if (!user) return { error: "Este link expirou ou já foi usado. Peça um novo." };
+  redirect("/login?reset=1");
 }

@@ -14,7 +14,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const ctx = await requireContext();
   const sp = await searchParams;
   const period = (sp.period && sp.period in PERIODS ? sp.period : "quarter") as Period;
-  const { from, to } = periodRange(period);
+  const { from, to } = periodRange(period, ctx.org.timezone);
   const orgId = ctx.org.id;
   const pipelines = await db.pipeline.findMany({ where: { orgId }, orderBy: { position: "asc" }, include: { stages: { orderBy: { position: "asc" } } } });
   const pipeline = pipelines.find((p) => p.id === sp.pipeline) ?? pipelines.find((p) => p.isDefault) ?? pipelines[0]!;
@@ -27,7 +27,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     db.deal.findMany({ where: { ...base, status: "OPEN" }, include: { stage: true } }),
     db.membership.findMany({ where: { orgId }, include: { user: true } }),
     db.activity.findMany({ where: { orgId, done: true, doneAt: { gte: from, lt: to } }, select: { type: true, assigneeId: true } }),
-    wonByMonth(base, 12),
+    wonByMonth(base, 12, ctx.org.timezone),
     db.timelineEvent.findMany({ where: { orgId, type: "DEAL_STAGE", createdAt: { gte: from, lt: to }, deal: { pipelineId: pipeline.id } }, select: { dealId: true, data: true } }),
   ]);
 
