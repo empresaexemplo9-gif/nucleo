@@ -154,7 +154,9 @@ export async function acceptProposalAtomic(proposalId: string, a: Acceptance) {
 
 /* ------------------------------ Contratos ------------------------------ */
 
-export async function contractVars(orgId: string, opts: { proposalId?: string | null; contactId?: string | null; companyId?: string | null; number: number }) {
+export async function contractVars(orgId: string, opts: { proposalId?: string | null; contactId?: string | null; companyId?: string | null; number: number }, client: Tx | typeof db = db) {
+  // dentro de uma transação, use o cliente dela: consultar por fora ocuparia outra conexão enquanto a trava de numeração está presa
+  const db = client;
   const org = await db.organization.findUniqueOrThrow({ where: { id: orgId } });
   const p = opts.proposalId ? await db.proposal.findUnique({ where: { id: opts.proposalId }, include: { items: { orderBy: { position: "asc" } }, contact: true, company: true } }) : null;
   const contact = p?.contact ?? (opts.contactId ? await db.contact.findUnique({ where: { id: opts.contactId } }) : null);
@@ -197,7 +199,7 @@ export async function contractFromTemplate(
   return db.$transaction(
     async (tx) => {
       const number = await nextNumber(tx, "contract", orgId);
-      const vars = await contractVars(orgId, { proposalId: opts.proposalId, contactId, companyId, number });
+      const vars = await contractVars(orgId, { proposalId: opts.proposalId, contactId, companyId, number }, tx);
       const body = t.kind === "TEXT" ? fillTemplate(t.body ?? "", vars) : null;
       const hash = t.kind === "TEXT" ? sha256(body ?? "") : t.file ? sha256(t.file.data) : null;
       const signerName = p?.acceptedName ?? p?.contact?.name ?? vars["cliente.nome"] ?? "Contratante";

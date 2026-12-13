@@ -23,7 +23,7 @@ const ROUTES = [
   "/", "/today", "/deals", "/deals?view=list", "/contacts", "/companies", "/activities", "/activities?view=calendar", "/products", "/reports",
   "/proposals", "/proposals/new", "/contracts", "/contracts/new", "/orders", "/whatsapp",
   "/settings", "/settings/automations", "/settings/contracts", "/settings/fields", "/settings/goals", "/settings/modules",
-  "/settings/pipelines", "/settings/profile", "/settings/tags", "/settings/users", "/settings/whatsapp",
+  "/settings/pipelines", "/settings/profile", "/settings/tags", "/settings/users", "/settings/whatsapp", "/settings/trash", "/settings/audit",
 ];
 const PUBLIC = ["/login", "/register", "/forgot", "/privacidade", "/termos", "/exclusao-de-dados", "/api/health"];
 const API = ["/api/export/contacts", "/api/export/deals", "/api/export/companies", "/api/notifications", "/api/lookup?q=a"];

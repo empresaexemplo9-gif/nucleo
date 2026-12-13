@@ -92,7 +92,7 @@ export function ContactsTable({ rows, total, page, pageSize, filters, lifecycleC
       {ids.length > 0 && can("MANAGER") && (
         <div className="card-drap mb-3 flex items-center gap-3 px-3 py-2 text-sm">
           <b>{ids.length} selecionado(s)</b>
-          <Button size="sm" variant="danger" loading={pending} onClick={() => confirm("Excluir os contatos selecionados?") && run(() => deleteContacts(ids), { onSuccess: () => setSel(new Set()) })}>
+          <Button size="sm" variant="danger" loading={pending} onClick={() => confirm("Excluir os contatos selecionados? Vão para a lixeira e podem ser restaurados por 30 dias.") && run(() => deleteContacts(ids), { onSuccess: () => setSel(new Set()) })}>
             <Trash2 className="size-3.5" /> Excluir
           </Button>
         </div>

@@ -6,6 +6,8 @@ import type { EntityType, FieldType, Role, StageType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager, startSession } from "@/lib/auth";
 import { createResetToken, RESET_TTL_MINUTES } from "@/lib/password-reset";
+import { purgeFromTrash, restoreFromTrash } from "@/lib/trash";
+import { audit } from "@/lib/audit";
 import { assignableRoles, roleLabel, ROLE_INFO } from "@/lib/roles";
 import { cleanChecklist } from "@/lib/checklist";
 import { isSuperadminEmail, SUPERADMIN_ONLY, isSuperadminUser } from "@/lib/superadmin";
@@ -407,7 +409,8 @@ export async function updateMember(id: string, data: { role?: Role; active?: boo
     if (typeof data?.active === "boolean") patch.active = data.active;
     const denied = roleDenied(ctx, m.role) ?? (patch.role ? roleDenied(ctx, patch.role) : null);
     if (denied) return { ok: false, error: denied };
-    await db.membership.update({ where: { id }, data: patch });
+    const updated = await db.membership.update({ where: { id }, data: patch, include: { user: { select: { name: true } } } });
+    await audit(ctx, { action: "MEMBER_UPDATE", entity: "MEMBER", entityId: m.userId, label: updated.user.name, data: { de: { perfil: m.role, ativo: m.active }, para: { perfil: updated.role, ativo: updated.active } } });
     return done("Usuário atualizado");
   } catch (e) {
     return fail(e);
@@ -426,6 +429,7 @@ export async function setPlatformSuperadmin(userId: string, on: boolean): Promis
     if (!user) return { ok: false, error: "Usuário não encontrado" };
     if (!on && isSuperadminEmail(user.email)) return { ok: false, error: "Esta conta é superadmin fixa da plataforma." };
     await db.user.update({ where: { id: userId }, data: { superadmin: on } });
+    await audit(ctx, { action: "SUPERADMIN", entity: "MEMBER", entityId: userId, label: user.name, data: { superadmin: on } });
     return done(on ? `${user.name} agora é superadmin da plataforma` : `${user.name} deixou de ser superadmin`);
   } catch (e) {
     return fail(e);
@@ -452,6 +456,7 @@ export async function createPasswordResetLink(membershipId: string): Promise<Act
         return { ok: false, error: "Esta pessoa também participa de outra empresa. Ela mesma deve redefinir a senha em “Esqueci minha senha”, na tela de login." };
     }
     const token = await createResetToken(m.userId, ctx.user.id);
+    await audit(ctx, { action: "PASSWORD_RESET_LINK", entity: "MEMBER", entityId: m.userId, label: m.user.name });
     return { ok: true, id: token, message: `Link copiado. Vale por ${RESET_TTL_MINUTES} minutos e só pode ser usado uma vez.` };
   } catch (e) {
     return fail(e);
@@ -628,6 +633,30 @@ export async function updateProfile(fd: FormData): Promise<ActionResult> {
     await db.user.update({ where: { id: ctx.user.id }, data });
     if (data.passwordChangedAt) await startSession(ctx.user.id, ctx.org.id);
     return done("Perfil atualizado");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ------------------------- Lixeira ------------------------- */
+
+/** Restaura um registro excluído (gestores e acima). */
+export async function restoreTrashItem(id: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("MANAGER");
+    const r = await restoreFromTrash(ctx, id);
+    return done(`“${r.label}” restaurado`);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Exclui de vez, sem volta (administradores e acima). */
+export async function purgeTrashItem(id: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("ADMIN");
+    const label = await purgeFromTrash(ctx, id);
+    return done(`“${label}” excluído definitivamente`);
   } catch (e) {
     return fail(e);
   }

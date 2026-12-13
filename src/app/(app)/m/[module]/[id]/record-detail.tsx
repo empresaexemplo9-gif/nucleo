@@ -72,7 +72,7 @@ export function RecordDetail({
                 variant="ghost"
                 size="icon"
                 aria-label="Excluir"
-                onClick={() => confirm("Excluir este registro?") && run(() => deleteRecords([record.id]), { onSuccess: () => router.push(`/m/${mod.key}`) })}
+                onClick={() => confirm("Excluir este registro? Vai para a lixeira e pode ser restaurado por 30 dias.") && run(() => deleteRecords([record.id]), { onSuccess: () => router.push(`/m/${mod.key}`) })}
               >
                 <Trash2 className="size-4" />
               </Button>

@@ -1,5 +1,5 @@
 import { Sparkles } from "lucide-react";
-import { requireContext } from "@/lib/auth";
+import { hasRole, requireContext } from "@/lib/auth";
 import { loadMyDay } from "@/lib/my-day";
 import { money } from "@/lib/format";
 import { EmptyState, PageHeader } from "@/components/ui";
@@ -20,6 +20,7 @@ export default async function TodayPage() {
       />
       {groups.length ? (
         <DayList
+          canComplete={hasRole(ctx, "SALES")}
           groups={groups.map((g) => ({
             ...g,
             items: g.items.map((i) => ({ ...i, valueLabel: i.value ? money(i.value, ctx.org.currency, ctx.org.locale, true) : null })),

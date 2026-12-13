@@ -1,3 +1,4 @@
+import { isOptOut } from "./opt-out";
 import "server-only";
 import type { Prisma, WhatsappAccount, WhatsappConversation } from "@prisma/client";
 import { db } from "../db";
@@ -186,8 +187,6 @@ export async function dispatchDue(orgId?: string, limit = 60) {
 /* Recebimento (webhook)                                               */
 /* ------------------------------------------------------------------ */
 
-// só a mensagem inteira conta como descadastro: "cancelar meu pedido" é atendimento, não pedido para sair
-const OPT_OUT = /^\s*(sair|parar|pare|stop|cancelar|descadastrar|n[aã]o quero (mais )?receber( mensagens?)?)[\s.!]*$/i;
 const OPT_IN = /^(voltar|retomar|quero receber)\b/i;
 
 export type Inbound = { waId: string; from: string; text: string; name?: string | null };
@@ -217,7 +216,7 @@ export async function receiveMessage(account: WhatsappAccount, m: Inbound): Prom
     }
   }
   const first = !conv || !conv.lastInboundAt || now.getTime() - conv.lastInboundAt.getTime() > DAY;
-  const optOut = OPT_OUT.test(m.text.trim());
+  const optOut = isOptOut(m.text);
   const data = {
     phone, // o número que o WhatsApp entrega é o que funciona para responder
     contactId,

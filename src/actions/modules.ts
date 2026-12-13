@@ -1,5 +1,6 @@
 "use server";
 import { orgMemberId } from "@/lib/tenant";
+import { moveToTrash, TRASH_DAYS } from "@/lib/trash";
 import { revalidatePath } from "next/cache";
 import type { Prisma, Role } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ import { slugify } from "@/lib/format";
 import { canEditModule, installTemplate, linkTemplateRefs, moduleRules, newModuleKey, recordCode, syncFromTemplate } from "@/lib/modules";
 import { canFinance, isFinanceModule } from "@/lib/roles";
 import { DATE_TYPES, FIELD_TYPES, MODULE_TEMPLATES, SEGMENT_PACKS } from "@/lib/module-templates";
-import { advanceDate, applyFormulas, evalFormula, recurrenceOf, stockStatus, nextInstallment, RECUR_RESET_KEYS } from "@/lib/module-logic";
+import { advanceDate, applyFormulas, evalFormula, recurrenceOf, stockStatus, nextInstallment, RECUR_RESET, recurrenceAnchor } from "@/lib/module-logic";
 import { parseGrade } from "@/lib/fashion-colors";
 import { localToUtc, utcToLocal } from "@/lib/zoned";
 import { runRecordAutomations } from "@/lib/automation";
@@ -482,16 +483,17 @@ async function scheduleNext(orgId: string, timeZone: string, m: ModFull, recordI
   const parcela = nextInstallment(data.parcela);
   if (parcela.done) return null;
   // dia original do vencimento, para o dia 31 não virar 28 para sempre depois de fevereiro
-  const anchor = typeof data.__dia === "number" ? data.__dia : Number(due.slice(8, 10));
+  const anchor = recurrenceAnchor(due, data.__dia);
   const nextDue = advanceDate(due, step, anchor);
   if (!nextDue) return null;
   const copy: Record<string, unknown> = { ...data, [m.dueFieldKey]: nextDue, __dia: anchor };
   delete copy.__proximo;
   if (parcela.value !== data.parcela) copy.parcela = parcela.value;
   // o próximo nasce em aberto: checklists desmarcados e dados da ocorrência anterior (pagamento, conciliação, repasse) em branco
+  const reset = RECUR_RESET[m.templateKey ?? ""] ?? [];
   for (const f of m.fields) {
     if (f.type === "CHECKLIST") copy[f.key] = [];
-    else if (RECUR_RESET_KEYS.has(f.key) && f.key !== m.dueFieldKey && f.key !== m.recurrenceFieldKey) copy[f.key] = null;
+    else if (reset.includes(f.key) && f.key !== m.dueFieldKey && f.key !== m.recurrenceFieldKey) copy[f.key] = null;
   }
   applyFormulas([...m.fields].sort((a, b) => a.position - b.position), copy);
   const first = [...m.statuses].sort((a, b) => a.position - b.position).find((s) => !s.isFinal);
@@ -515,7 +517,8 @@ async function scheduleNext(orgId: string, timeZone: string, m: ModFull, recordI
         ...derived(m, copy, timeZone),
       },
     });
-    await tx.moduleRecord.update({ where: { id: r.id }, data: { data: { ...data, __proximo: created.id } as Prisma.InputJsonObject } });
+    // grava sobre os dados lidos dentro da trava: uma edição feita nesse intervalo não é desfeita
+    await tx.moduleRecord.update({ where: { id: r.id }, data: { data: { ...((fresh.data ?? {}) as Record<string, unknown>), __proximo: created.id } as Prisma.InputJsonObject } });
     return created;
   });
   if (!rec) return null;
@@ -675,8 +678,8 @@ export async function deleteRecords(ids: string[]): Promise<ActionResult> {
     if (recs.some((r) => isFinanceModule(r.module) && !canFinance(ctx.role, ctx.superadmin))) return { ok: false, error: "Somente o financeiro ou a administração pode excluir lançamentos financeiros" };
     if (recs.some((r) => !hasRole(ctx, "MANAGER") && !(canEditModule(ctx, r.module) && r.createdById === ctx.user.id)))
       return { ok: false, error: "Apenas gestores podem excluir registros de outras pessoas" };
-    await db.moduleRecord.deleteMany({ where: { id: { in: recs.map((r) => r.id) } } });
-    return done(recs.length === 1 ? "Registro excluído" : `${recs.length} registros excluídos`);
+    const n = await moveToTrash(ctx, "RECORD", recs.map((r) => r.id));
+    return done(`${n === 1 ? "Registro movido" : `${n} registros movidos`} para a lixeira (${TRASH_DAYS} dias para restaurar)`);
   } catch (e) {
     return fail(e);
   }

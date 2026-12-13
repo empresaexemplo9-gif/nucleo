@@ -55,7 +55,7 @@ export function CompanyDetail({
           {company.phone && <a href={`tel:${company.phone}`}><Button variant="secondary"><Phone className="size-4" /> Ligar</Button></a>}
           {can("SALES") && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="size-4" /> Editar</Button>}
           {can("MANAGER") && (
-            <Button variant="ghost" size="icon" aria-label="Excluir" onClick={() => confirm("Excluir esta empresa?") && run(() => deleteCompanies([company.id]), { onSuccess: () => router.push("/companies") })}>
+            <Button variant="ghost" size="icon" aria-label="Excluir" onClick={() => confirm("Excluir esta empresa? Vai para a lixeira e pode ser restaurado por 30 dias.") && run(() => deleteCompanies([company.id]), { onSuccess: () => router.push("/companies") })}>
               <Trash2 className="size-4" />
             </Button>
           )}

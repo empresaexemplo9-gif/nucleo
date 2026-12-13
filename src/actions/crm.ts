@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { hasRole, ownerScope, requireRole, requireFinance, type Ctx } from "@/lib/auth";
 import { assertOwned, orgCompanyId, orgContactId, orgDealId, orgMemberId } from "@/lib/tenant";
 import { logEvent } from "@/lib/events";
+import { moveToTrash, TRASH_DAYS } from "@/lib/trash";
 import { customFieldsOf, dateOf, fail, moneyOf, numOr, str, tagsOf } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
 import type { ActivityType } from "@prisma/client";
@@ -75,9 +76,9 @@ export async function saveContact(id: string | null, fd: FormData): Promise<Acti
 export async function deleteContacts(ids: string[]): Promise<ActionResult> {
   try {
     const ctx = await requireRole("MANAGER");
-    await db.contact.deleteMany({ where: { id: { in: ids }, orgId: ctx.org.id } });
+    const n = await moveToTrash(ctx, "CONTACT", ids);
     revalidatePath("/", "layout");
-    return { ok: true, message: "Excluído com sucesso" };
+    return { ok: true, message: `${n} contato(s) na lixeira (${TRASH_DAYS} dias para restaurar)` };
   } catch (e) {
     return fail(e);
   }
@@ -88,7 +89,8 @@ export async function importContacts(rows: Record<string, string>[]): Promise<Ac
   try {
     const ctx = await requireRole("SALES");
     const pick = (r: Record<string, string>, ...keys: string[]) => {
-      for (const k of Object.keys(r)) if (keys.includes(k.trim().toLowerCase())) return r[k]?.trim() || null;
+      // o apóstrofo inicial é a proteção contra fórmulas da nossa própria exportação: sai na reimportação
+      for (const k of Object.keys(r)) if (keys.includes(k.trim().toLowerCase())) return r[k]?.trim().replace(/^'(?=[=+\-@])/, "") || null;
       return null;
     };
     const companyCache = new Map<string, string>();
@@ -177,9 +179,9 @@ export async function saveCompany(id: string | null, fd: FormData): Promise<Acti
 export async function deleteCompanies(ids: string[]): Promise<ActionResult> {
   try {
     const ctx = await requireRole("MANAGER");
-    await db.company.deleteMany({ where: { id: { in: ids }, orgId: ctx.org.id } });
+    const n = await moveToTrash(ctx, "COMPANY", ids);
     revalidatePath("/", "layout");
-    return { ok: true, message: "Excluído com sucesso" };
+    return { ok: true, message: `${n} empresa(s) na lixeira (${TRASH_DAYS} dias para restaurar)` };
   } catch (e) {
     return fail(e);
   }

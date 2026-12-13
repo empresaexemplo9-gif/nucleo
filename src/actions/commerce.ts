@@ -188,9 +188,11 @@ export async function setOrderStatus(id: string, status: string): Promise<Action
       // O estoque que o pedido deve estar segurando: nada se cancelado; senão, a quantidade dos itens controlados.
       // A diferença para o que os movimentos já somam é o ajuste (cancelar devolve; reativar baixa de novo).
       const wanted = new Map<string, number>();
-      if (status !== "CANCELED") for (const i of o.items) if (i.product?.trackStock) wanted.set(i.product.id, (wanted.get(i.product.id) ?? 0) - Number(i.quantity));
       const held = new Map<string, number>();
       for (const m of o.stockMoves) held.set(m.productId, (held.get(m.productId) ?? 0) + Number(m.quantity));
+      // só os produtos que este pedido já movimentou: se o controle de estoque foi ligado depois da venda,
+      // reativar não pode baixar o que o pedido nunca tirou
+      if (status !== "CANCELED") for (const i of o.items) if (i.product?.trackStock && held.has(i.product.id)) wanted.set(i.product.id, (wanted.get(i.product.id) ?? 0) - Number(i.quantity));
       // só cancelar e reativar mexem no estoque; as demais trocas de status não
       const touchesStock = status === "CANCELED" || o.status === "CANCELED";
       for (const productId of touchesStock ? new Set([...wanted.keys(), ...held.keys()]) : []) {

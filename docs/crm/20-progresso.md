@@ -2,6 +2,40 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 13/12/2026 — Rodada 5: teste de isolamento, lixeira, auditoria e correções da revisão
+
+**Revisão crítica independente das rodadas 3 e 4.** Nenhum defeito crítico; onze achados, todos conferidos. Corrigidos nesta rodada:
+
+| Achado | Correção | Verificação |
+|---|---|---|
+| A repetição apagava o CPF/CNPJ no cadastro de câmbio (a chave "documento" era zerada em qualquer módulo) | Lista de campos a zerar passou a ser por modelo de módulo (`RECUR_RESET`); módulos criados do zero não têm nada zerado | Teste de unidade confere cada campo contra o modelo |
+| O dia âncora da repetição ignorava uma data de vencimento editada à mão | `recurrenceAnchor`: a âncora só vale enquanto for coerente com o vencimento atual | Teste de unidade |
+| O descadastro do WhatsApp deixou de reconhecer "pare de enviar mensagens" e "sair por favor" | Regra em `src/lib/whatsapp/opt-out.ts`: só "cancelar" é tratado como ambíguo | Teste de unidade com 20 frases |
+| CSV: telefone "+55 11…" ganhava apóstrofo; etiquetas em lista não eram protegidas | Proteção aplicada a listas; números e telefones ficam intactos; a importação remove o apóstrofo | Teste de unidade |
+| "Meu dia": totais limitados a 15; botão de concluir aparecia para quem não pode concluir | Totais contados à parte; botão só para quem tem permissão | Leitura de código e build |
+| Estoque: reativar pedido baixava produto cujo controle foi ligado depois da venda | Só produtos que o pedido já movimentou | Leitura de código |
+| Contrato: consulta fora da transação enquanto a trava de numeração estava presa | `contractVars` usa o cliente da transação | Leitura de código |
+| Repetição: gravação com dados lidos antes da trava | Usa os dados lidos dentro da trava | Leitura de código |
+
+Achados registrados e não corrigidos: a limpeza de mensagens presas em "enviando" usa o horário agendado, não o de início do envio (corrige-se sozinha, efeito é um status errado por instantes); no "Meu dia", atividade em negócio de colega pode levar a uma ficha que o vendedor restrito não abre.
+
+**Implementado**
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-006 | Testes de integração que chamam as ações de servidor com sessão simulada, contra banco local (`npm run test:integration`). Cobrem isolamento entre empresas e posse dos registros, com controles positivos | 8 testes passam. Teste de mutação: desligar uma validação de `src/lib/tenant.ts` fez o teste falhar |
+| — | **Defeito encontrado pelo teste:** editar um negócio sem enviar o campo de responsável deixava o negócio sem dono | Corrigido em `updateDeal`; coberto pelo teste |
+| T-004 | Lixeira: excluir negócio, contato, empresa ou registro guarda um instantâneo (com atividades, notas, histórico, produtos, checklist) por 30 dias; restaurar recria tudo e religa o que ficou solto | 7 testes de integração (incluindo etapa removida depois da exclusão, vínculo refeito com outro registro e anexos); navegador: excluir, ver na lixeira, restaurar com contagens idênticas |
+| T-004 | Registro de auditoria: exclusões, restaurações, exclusões definitivas, exportações, mudanças de acesso, links de senha e concessão de superadmin | Testes de integração e navegador (tela `/settings/audit`) |
+| T-004 | Telas *Ajustes → Lixeira* (gestores) e *Ajustes → Auditoria* (administradores); limpeza automática pelo agendador | Navegador a 1400 px e 390 px, sem erros; teste de fumaça com 225 rotas, 0 problemas |
+| T-010 | A esteira do GitHub passou a rodar os testes de integração contra um Postgres descartável | **A confirmar na primeira execução** |
+
+**Não testado:** limpeza automática de itens vencidos pelo agendador (a função é a mesma do "excluir de vez", que foi testada); exclusão em massa com centenas de registros (cada item é uma transação).
+
+**Limitações conhecidas da lixeira:** os anexos de um registro excluído continuam acessíveis pelo endereço direto, dentro da empresa, até a exclusão definitiva; se dois registros ligados entre si forem excluídos e só um restaurado, o vínculo entre eles não volta sozinho quando o segundo for restaurado; excluir de vez não passa pela lixeira (é o caminho para pedidos de LGPD).
+
+**Banco:** tabelas novas `AuditLog` e `TrashItem` (aditivo).
+
 ## 13/12/2026 — Rodada 4: aceite atômico, estoque, barreira de deploy e "Meu dia"
 
 **Implementado**

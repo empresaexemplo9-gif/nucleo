@@ -107,6 +107,8 @@ model Organization {
   whatsappAccount   WhatsappAccount?
   conversations     WhatsappConversation[]
   whatsappMessages  WhatsappMessage[]
+  auditLogs         AuditLog[]
+  trashItems        TrashItem[]
 }
 
 model User {
@@ -960,4 +962,48 @@ model WhatsappMessage {
 
   @@index([conversationId, createdAt])
   @@index([status, scheduledAt])
+}
+
+/// Registro de auditoria: quem fez o quê e quando (exclusões, restaurações, exportações, mudanças de acesso).
+/// O nome do usuário é gravado junto para o histórico continuar legível se a conta for removida.
+model AuditLog {
+  id        String       @id @default(cuid())
+  orgId     String
+  userId    String?
+  userName  String?
+  /// DELETE, RESTORE, PURGE, EXPORT, MEMBER_UPDATE, PASSWORD_RESET_LINK, SUPERADMIN…
+  action    String
+  /// DEAL, CONTACT, COMPANY, RECORD, MEMBER, EXPORT…
+  entity    String
+  entityId  String?
+  /// Nome legível do registro afetado
+  label     String?
+  data      Json?
+  ip        String?
+  createdAt DateTime     @default(now())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+}
+
+/// Lixeira: instantâneo do registro excluído e do que seria apagado junto (atividades, notas, histórico…).
+/// Fica disponível para restauração até `expiresAt`; depois é removido de vez pelo agendador.
+model TrashItem {
+  id            String       @id @default(cuid())
+  orgId         String
+  /// DEAL, CONTACT, COMPANY ou RECORD
+  entity        String
+  entityId      String
+  label         String
+  /// Detalhe para identificar na lista (empresa, valor, módulo…)
+  detail        String?
+  snapshot      Json
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime     @default(now())
+  expiresAt     DateTime
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, deletedAt])
+  @@index([expiresAt])
 }

@@ -1,3 +1,4 @@
+import { audit } from "@/lib/audit";
 import { getContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toCsv } from "@/lib/csv";
@@ -35,6 +36,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ key: strin
     out.concluido_em = r.closedAt;
     return out;
   });
+  await audit(ctx, { action: "EXPORT", entity: "EXPORT", label: mod.name, data: { linhas: rows.length } });
   return new Response(toCsv(rows), {
     headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${mod.key}-${new Date().toISOString().slice(0, 10)}.csv"` },
   });

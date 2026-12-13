@@ -22,7 +22,7 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 ## Como trabalhar neste repositório
 
 - **Branch único:** `main`. Não criar branches nem PRs. Cada envio para `main` publica em produção (decisão do responsável pelo projeto em 13/12/2026).
-- **Antes de enviar:** `npm run check` (tipos, lint e testes) e `npm run build`.
+- **Antes de enviar:** `npm run check` (tipos, lint e testes), `npm run test:integration` (com banco local) e `npm run build`.
 - **Next.js 16:** ler `AGENTS.md`; a versão tem mudanças em relação às anteriores.
 - **Banco:** a estrutura é sincronizada no build por `prisma db push`. Só fazer mudanças aditivas (colunas opcionais, tabelas novas) até existir histórico de migrações (ver ADR-002).
 - **Nunca** usar `--accept-data-loss`, apagar dados, expor credenciais ou testar com dados reais de clientes.

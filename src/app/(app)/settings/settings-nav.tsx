@@ -33,6 +33,13 @@ export function SettingsNav() {
       title: "Controle interno",
       items: [superadmin && { href: "/settings/modules", label: "Módulos", desc: "Implantação · superadmin" }],
     },
+    {
+      title: "Segurança",
+      items: [
+        can("MANAGER") && { href: "/settings/trash", label: "Lixeira", desc: "Restaurar excluídos" },
+        can("ADMIN") && { href: "/settings/audit", label: "Auditoria", desc: "Quem fez o quê" },
+      ],
+    },
     { title: "Pessoal", items: [{ href: "/settings/profile", label: "Meu perfil", desc: "Nome, senha, avatar" }] },
   ];
   let n = 0;

@@ -70,7 +70,7 @@ export function ContactDetail({
           )}
           {can("SALES") && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="size-4" /> Editar</Button>}
           {can("MANAGER") && (
-            <Button variant="ghost" size="icon" aria-label="Excluir" onClick={() => confirm("Excluir este contato?") && run(() => deleteContacts([contact.id]), { onSuccess: () => router.push("/contacts") })}>
+            <Button variant="ghost" size="icon" aria-label="Excluir" onClick={() => confirm("Excluir este contato? Vai para a lixeira e pode ser restaurado por 30 dias.") && run(() => deleteContacts([contact.id]), { onSuccess: () => router.push("/contacts") })}>
               <Trash2 className="size-4" />
             </Button>
           )}

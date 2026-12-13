@@ -53,7 +53,8 @@ export function toCsv(rows: Record<string, unknown>[]): string {
       }
   const esc = (v: unknown) => {
     let s = v == null ? "" : Array.isArray(v) ? v.join(", ") : v instanceof Date ? v.toISOString() : String(v);
-    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d.,]*$/.test(s)) s = "'" + s;
+    // "=" e "@" sempre; "+" e "-" só quando não for número nem telefone ("+55 11 99999-0000", "-12,50")
+    if (typeof v !== "number" && (/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-]?[\d\s().,-]+%?$/.test(s)))) s = "'" + s;
     return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return "\ufeff" + [headers.map(esc).join(";"), ...rows.map((r) => headers.map((h) => esc(r[h])).join(";"))].join("\r\n");

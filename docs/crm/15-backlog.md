@@ -8,9 +8,9 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 |---|---|---|---|---|---|
 | T-001 | Limite de tentativas no login e nos formulários públicos | P0 | P | 1 | decisão: Upstash ou tabela |
 | T-003 | Exclusão e exportação de dados pessoais (LGPD) | P0 | M | 1 | — |
-| T-004 | Registro de auditoria e lixeira | P0 | M | 1 | — |
+| T-004 | ✅ Registro de auditoria e lixeira (entregue em 13/12) | P0 | M | 1 | — |
 | T-005 | Migrações versionadas e banco de preview | P0 | M | 1 | acesso ao banco de produção |
-| T-006 | Teste automatizado de isolamento entre empresas | P0 | M | 1 | — |
+| T-006 | ✅ Teste automatizado de isolamento entre empresas (entregue em 13/12) | P0 | M | 1 | — |
 | T-010 | ✅ Esteira de integração contínua (entregue em 13/12) | P0 | P | 1 | — |
 | T-014 | ✅ Aceite de proposta atômico (entregue em 13/12) | P0 | P | 1 | — |
 | T-015 | ✅ Estoque consistente em pedidos (entregue em 13/12) | P0 | P | 1 | — |
@@ -43,6 +43,10 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-050 | Monitoramento de erros | P1 | P | 1 | decisão: Sentry |
 | T-051 | Varredura de dependências | P1 | P | 1 | T-010 |
 | T-052 | Teste de carga com dados sintéticos | P3 | M | 8 | banco separado |
+| T-053 | Ampliar os testes de integração: WhatsApp, propostas e contratos, formulário público, arquivos | P1 | M | 1 | — |
+| T-054 | Coluna de "início do envio" nas mensagens do WhatsApp, para a limpeza de travadas ser exata | P2 | P | 3 | — |
+| T-055 | Auditoria de leitura de dados sensíveis (prontuários) e de login | P1 | P | 1 | — |
+| T-056 | Lixeira: bloquear o acesso direto a anexos de registros excluídos | P2 | P | 1 | T-016 |
 
 ## Fichas completas
 

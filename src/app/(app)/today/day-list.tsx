@@ -18,7 +18,7 @@ const LOOK: Record<DayItem["kind"], { icon: React.ReactNode; color: string }> = 
   proposal: { icon: <FileText />, color: "var(--accent)" },
 };
 
-export function DayList({ groups }: { groups: Group[] }) {
+export function DayList({ groups, canComplete }: { groups: Group[]; canComplete: boolean }) {
   const { run, pending } = useAction();
   return (
     <div className="grid gap-4 xl:grid-cols-2">
@@ -28,7 +28,7 @@ export function DayList({ groups }: { groups: Group[] }) {
           <ul className="divide-y divide-line">
             {g.items.map((i) => (
               <li key={i.id} className="flex items-center gap-3 py-2.5">
-                {i.activityId && (
+                {canComplete && i.activityId && (
                   <button
                     type="button"
                     disabled={pending}

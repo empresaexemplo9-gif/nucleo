@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:smoke": "node scripts/smoke.mjs",
-    "check": "tsc --noEmit && eslint && npm test"
+    "check": "tsc --noEmit && eslint && npm test",
+    "test:integration": "node --import tsx --experimental-test-module-mocks --test \"tests/integration/*.itest.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

@@ -7,6 +7,7 @@ import { logEvent } from "@/lib/events";
 import { runAutomations } from "@/lib/automation";
 import { applyStageChecklist, checklistBlock } from "@/lib/checklist";
 import { transferDeals } from "@/lib/transfer";
+import { moveToTrash, TRASH_DAYS } from "@/lib/trash";
 import { customFieldsOf, dateOf, fail, moneyOf, str, tagsOf } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
 
@@ -108,7 +109,8 @@ export async function updateDeal(id: string, fd: FormData): Promise<ActionResult
       },
     });
     await logEvent({ orgId: ctx.org.id, type: "DEAL_UPDATED", userId: ctx.user.id, dealId: id });
-    if ((ownerId ?? null) !== deal.ownerId) await transferDeals(ctx, [deal], ownerId ?? null);
+    // o responsável só muda quando o campo veio no formulário: sem isso, uma edição parcial deixaria o negócio sem dono
+    if (fd.has("ownerId") && (ownerId ?? null) !== deal.ownerId) await transferDeals(ctx, [deal], ownerId ?? null);
     revalidatePath("/", "layout");
     return { ok: true, message: "Alterações salvas" };
   } catch (e) {
@@ -208,9 +210,9 @@ export async function deleteDeal(id: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole("MANAGER");
     await assertDeal(ctx, id);
-    await db.deal.delete({ where: { id } });
+    await moveToTrash(ctx, "DEAL", [id]);
     revalidatePath("/", "layout");
-    return { ok: true, message: "Negócio excluído" };
+    return { ok: true, message: `Negócio movido para a lixeira (${TRASH_DAYS} dias para restaurar)` };
   } catch (e) {
     return fail(e);
   }
@@ -263,7 +265,7 @@ export async function bulkDeals(ids: string[], action: "delete" | "owner" | "sta
     const allowed = await db.deal.findMany({ where, select: { id: true } });
     let count = allowed.length;
     const errors: string[] = [];
-    if (action === "delete") await db.deal.deleteMany({ where: { id: { in: allowed.map((d) => d.id) } } });
+    if (action === "delete") count = await moveToTrash(ctx, "DEAL", allowed.map((d) => d.id));
     if (action === "owner") await transferDeals(ctx, await db.deal.findMany({ where, select: { id: true, title: true, ownerId: true } }), value || null);
     if (action === "stage" && value) {
       count = 0;

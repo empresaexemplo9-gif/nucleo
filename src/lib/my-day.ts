@@ -45,17 +45,28 @@ export async function loadMyDay(ctx: Ctx) {
   const link = (a: { dealId: string | null; contactId: string | null; companyId: string | null }) => (a.dealId ? `/deals/${a.dealId}` : a.contactId ? `/contacts/${a.contactId}` : a.companyId ? `/companies/${a.companyId}` : "/activities");
   const actInclude = { deal: { select: { title: true } }, contact: { select: { name: true } }, company: { select: { name: true } } } as const;
 
+  const overdueWhere = { orgId, assigneeId: me, done: false, dueAt: { lt: dayStart } };
+  const todayWhere = { orgId, assigneeId: me, done: false, dueAt: { gte: dayStart, lt: dayEnd } };
+  const waitingWhere = { orgId, unread: { gt: 0 }, optedOut: false, OR: [{ contact: { ownerId: me } }, ...(ownerScope(ctx).ownerId ? [] : [{ contactId: null }, { contact: { ownerId: null } }])] };
+  const proposalWhere = { orgId, ownerId: me, status: { in: ["SENT", "VIEWED"] }, sentAt: { lt: new Date(now.getTime() - PROPOSAL_WAIT_DAYS * 86_400_000) }, OR: [{ validUntil: null }, { validUntil: { gte: now } }] };
+  // os totais são contados à parte: as listas mostram só os primeiros de cada grupo
+  const [nOverdue, nToday, nWaiting, nProposals] = await Promise.all([
+    m.activities ? db.activity.count({ where: overdueWhere }) : 0,
+    m.activities ? db.activity.count({ where: todayWhere }) : 0,
+    m.whatsapp ? db.whatsappConversation.count({ where: waitingWhere }) : 0,
+    m.proposals ? db.proposal.count({ where: proposalWhere }) : 0,
+  ]);
   const [overdue, today, waiting, openDeals, proposals] = await Promise.all([
     m.activities
-      ? db.activity.findMany({ where: { orgId, assigneeId: me, done: false, dueAt: { lt: dayStart } }, orderBy: { dueAt: "asc" }, take: LIMIT, include: actInclude })
+      ? db.activity.findMany({ where: overdueWhere, orderBy: { dueAt: "asc" }, take: LIMIT, include: actInclude })
       : [],
     m.activities
-      ? db.activity.findMany({ where: { orgId, assigneeId: me, done: false, dueAt: { gte: dayStart, lt: dayEnd } }, orderBy: { dueAt: "asc" }, take: LIMIT, include: actInclude })
+      ? db.activity.findMany({ where: todayWhere, orderBy: { dueAt: "asc" }, take: LIMIT, include: actInclude })
       : [],
     // cliente escreveu e ninguém respondeu: conversas dos meus contatos (ou sem dono, para quem vê tudo)
     m.whatsapp
       ? db.whatsappConversation.findMany({
-          where: { orgId, unread: { gt: 0 }, optedOut: false, OR: [{ contact: { ownerId: me } }, ...(ownerScope(ctx).ownerId ? [] : [{ contactId: null }, { contact: { ownerId: null } }])] },
+          where: waitingWhere,
           orderBy: { lastInboundAt: "asc" },
           take: LIMIT,
           include: { contact: { select: { name: true } } },
@@ -69,7 +80,7 @@ export async function loadMyDay(ctx: Ctx) {
     }),
     m.proposals
       ? db.proposal.findMany({
-          where: { orgId, ownerId: me, status: { in: ["SENT", "VIEWED"] }, sentAt: { lt: new Date(now.getTime() - PROPOSAL_WAIT_DAYS * 86_400_000) }, OR: [{ validUntil: null }, { validUntil: { gte: now } }] },
+          where: proposalWhere,
           orderBy: { sentAt: "asc" },
           take: LIMIT,
           select: { id: true, title: true, status: true, sentAt: true, viewedAt: true, totalOnce: true, totalMonthly: true, contact: { select: { name: true } }, company: { select: { name: true } } },
@@ -87,14 +98,14 @@ export async function loadMyDay(ctx: Ctx) {
       key: "overdue",
       title: "Atrasadas",
       hint: "Combinadas para antes de hoje e ainda abertas",
-      total: overdue.length,
+      total: nOverdue,
       items: overdue.map((a) => ({ id: a.id, kind: "overdue", title: a.title, reason: days(a.dueAt!, dayStart) === 0 ? "Venceu ontem" : `Venceu há ${days(a.dueAt!, dayStart) + 1} dias`, context: who(a), href: link(a), activityId: a.id })),
     },
     {
       key: "waiting",
       title: "Clientes aguardando resposta",
       hint: "Escreveram no WhatsApp e ainda não tiveram retorno",
-      total: waiting.length,
+      total: nWaiting,
       items: waiting.map((c) => ({
         id: c.id,
         kind: "waiting",
@@ -108,7 +119,7 @@ export async function loadMyDay(ctx: Ctx) {
       key: "today",
       title: "Para hoje",
       hint: "Sua agenda do dia",
-      total: today.length,
+      total: nToday,
       items: today.map((a) => ({ id: a.id, kind: "today", title: a.title, reason: a.dueAt! < now ? `Era às ${time(a.dueAt!)}` : `Às ${time(a.dueAt!)}`, context: who(a), href: link(a), activityId: a.id })),
     },
     {
@@ -129,7 +140,7 @@ export async function loadMyDay(ctx: Ctx) {
       key: "proposal",
       title: "Propostas sem resposta",
       hint: `Enviadas há mais de ${PROPOSAL_WAIT_DAYS} dias`,
-      total: proposals.length,
+      total: nProposals,
       items: proposals.map((p) => ({
         id: p.id,
         kind: "proposal",

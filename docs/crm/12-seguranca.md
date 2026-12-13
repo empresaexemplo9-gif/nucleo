@@ -18,6 +18,9 @@
 | Cabeçalhos seguros ao servir arquivos | implementado | `src/lib/file-headers.ts` [lido] |
 | Exportação CSV protegida contra fórmulas | implementado | [testado em `tests/logic.test.ts`] |
 | Redirecionamento pós-login só para caminhos internos | implementado | [lido] |
+| Registro de auditoria (exclusões, restaurações, exportações, mudanças de acesso) | implementado | [testado: integração e navegador] |
+| Lixeira com restauração por 30 dias | implementado | [testado: integração e navegador] |
+| Teste automatizado de isolamento entre empresas | implementado | `tests/integration/isolamento.itest.ts`, com teste de mutação |
 
 ## Pendentes, por prioridade
 
@@ -25,9 +28,7 @@
 |---|---|---|---|
 | S1 | Limite de tentativas de login e de formulário público | P0 | T-001 |
 | S2 | Exclusão real de dados pessoais (conversas, contas) e exportação por titular | P0 | T-003 |
-| S3 | Registro de auditoria | P0 | T-004 |
 | S4 | Banco separado para previews; migrações versionadas | P0 | T-005 |
-| S5 | Teste automatizado de isolamento entre empresas | P0 | T-006 |
 | S6 | Verificação de e-mail no cadastro; convites com validade | P1 | T-002 |
 | S7 | Verificação em duas etapas | P1 | T-007 |
 | S8 | Cabeçalhos de segurança globais (CSP, HSTS) | P1 | T-008 |
@@ -41,7 +42,8 @@
 
 - A página `/exclusao-de-dados` promete apagar mensagens e dados pessoais, mas não há rotina que apague conversas do WhatsApp nem contas de usuário. **Promessa pública não cumprida pelo sistema** (S2).
 - Prontuários (pacote de saúde) são dados sensíveis. O módulo restringe por perfil, mas a rota de arquivos confere só a empresa, não o perfil mínimo do módulo.
-- Não há registro de quem acessou ou exportou dados.
+- Exportações e exclusões são registradas na auditoria; a leitura de dados sensíveis (prontuários) ainda não é (T-055).
+- A lixeira guarda dados pessoais por até 30 dias depois da exclusão. Um pedido de exclusão de titular deve usar "Excluir de vez".
 - Conteúdo de conversas é enviado ao provedor de IA quando o robô com IA está ligado. Isso precisa constar nos termos de cada cliente.
 
 ## Backups e continuidade

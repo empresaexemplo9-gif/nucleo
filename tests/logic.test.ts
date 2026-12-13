@@ -4,7 +4,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { advanceDate, evalFormula, nextInstallment, recurrenceOf } from "../src/lib/module-logic";
+import { advanceDate, evalFormula, nextInstallment, RECUR_RESET, recurrenceAnchor, recurrenceOf } from "../src/lib/module-logic";
+import { isOptOut } from "../src/lib/whatsapp/opt-out";
+import { MODULE_TEMPLATES } from "../src/lib/module-templates";
 import { parseCsv, toCsv } from "../src/lib/csv";
 import { dayStartUtc, localToUtc, monthOf, monthStartUtc, utcToLocal } from "../src/lib/zoned";
 
@@ -76,11 +78,47 @@ test("CSV: exporta para o Excel em português e protege contra fórmulas", () =>
   assert.equal(lines[0], "nome;valor;cf_extra"); // coluna que só aparece depois não some
   assert.ok(lines[2]!.startsWith("\"'=HYPERLINK")); // texto com cara de fórmula é neutralizado
   assert.ok(lines[3]!.includes("-12,50")); // número negativo continua número
-  assert.ok(lines[3]!.includes("'+55 11")); // telefone com + vira texto
+  assert.ok(lines[3]!.includes(";+55 11 99999-0000")); // telefone com + continua igual (volta inteiro na reimportação)
   assert.ok(lines[3]!.startsWith("\"Loja; filial\"")); // separador dentro do valor fica entre aspas
 });
 
 test("CSV: o que é exportado pode ser lido de volta", () => {
   const rows = [{ nome: "João \"JJ\" Silva", email: "j@x.com", obs: "linha 1\nlinha 2" }];
   assert.deepEqual(parseCsv(toCsv(rows)), [{ nome: "João \"JJ\" Silva", email: "j@x.com", obs: "linha 1\nlinha 2" }]);
+});
+
+test("CSV: etiquetas em lista também são protegidas; números e telefones não ganham apóstrofo", () => {
+  const csv = toCsv([{ etiquetas: ["=cmd", "vip"], saldo: -5, fone: "+5511999990000", obs: "-R$ 5" }]);
+  const line = csv.split("\r\n")[1]!;
+  assert.ok(line.startsWith("\"'=cmd, vip\";"));
+  assert.ok(line.includes(";-5;+5511999990000;"));
+  assert.ok(line.endsWith("'-R$ 5"));
+});
+
+test("repetição: o dia âncora vale até alguém mudar a data à mão", () => {
+  assert.equal(recurrenceAnchor("2026-02-28", 31), 31); // 28/02 é o dia 31 encurtado: mantém
+  assert.equal(recurrenceAnchor("2026-02-10", 31), 10); // data editada: o novo dia passa a valer
+  assert.equal(recurrenceAnchor("2026-03-15", undefined), 15);
+  assert.equal(advanceDate("2026-02-10", { months: 1 }, recurrenceAnchor("2026-02-10", 31)), "2026-03-10");
+});
+
+test("repetição: só zera campos que existem no modelo e nunca o prazo, a repetição ou um campo obrigatório", () => {
+  for (const [key, fields] of Object.entries(RECUR_RESET)) {
+    const tpl = MODULE_TEMPLATES.find((t) => t.key === key);
+    assert.ok(tpl, `modelo ${key} existe`);
+    assert.ok(tpl!.fields.some((f) => f.recur), `modelo ${key} tem repetição`);
+    for (const f of fields) {
+      const def = tpl!.fields.find((x) => x.key === f);
+      assert.ok(def, `${key}.${f} existe no modelo`);
+      assert.ok(!def!.due && !def!.recur && !def!.required, `${key}.${f} pode ser zerado`);
+    }
+  }
+  assert.equal(RECUR_RESET["cambio-kyc"], undefined); // "documento" ali é o CPF/CNPJ do cliente
+});
+
+test("WhatsApp: reconhece pedido de descadastro sem confundir com atendimento", () => {
+  for (const t of ["SAIR", "sair por favor", "parar", "pare de enviar mensagens", "Stop 🙏", "descadastrar", "não quero mais receber mensagens de vocês", "nao quero receber", "cancelar", "Cancelar!", "cancelar as mensagens", "cancelar inscrição"])
+    assert.equal(isOptOut(t), true, t);
+  for (const t of ["cancelar meu pedido", "cancelar o agendamento de amanhã", "quero parar de fumar", "sairá quando?", "paramos por hoje", "bom dia", "", null])
+    assert.equal(isOptOut(t), false, String(t));
 });

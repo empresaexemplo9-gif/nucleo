@@ -191,8 +191,28 @@ export function recurrenceOf(option: unknown) {
 /**
  * Campos que descrevem UMA ocorrência (pagamento, conciliação, repasse…): na repetição, o próximo registro
  * nasce com eles em branco, em vez de herdar "pago em" ou "conciliado" do anterior.
+ * A lista é por modelo de módulo: a mesma chave tem outro sentido em outro módulo
+ * (no cadastro de câmbio, "documento" é o CPF/CNPJ do cliente e tem de ser mantido).
+ * Módulos criados do zero não têm nada zerado.
  */
-export const RECUR_RESET_KEYS = new Set(["pago_em", "conciliado", "repassado", "link_pagamento", "documento", "competencia", "multa_juros", "laudo", "solucao"]);
+export const RECUR_RESET: Record<string, string[]> = {
+  financeiro: ["pago_em", "conciliado", "documento"],
+  mensalidades: ["pago_em", "link_pagamento", "multa_juros"],
+  alugueis: ["repassado", "competencia"],
+  manutencoes: ["laudo"],
+};
+
+/**
+ * Dia do mês que a série de repetição deve manter. Vale o dia guardado (`anchor`) enquanto o vencimento
+ * atual for coerente com ele; se alguém mudou a data à mão (ex.: de 28/02 para 10/02), passa a valer o novo dia.
+ */
+export function recurrenceAnchor(due: string, anchor: unknown) {
+  const y = Number(due.slice(0, 4));
+  const m = Number(due.slice(5, 7));
+  const d = Number(due.slice(8, 10));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return typeof anchor === "number" && anchor >= 1 && anchor <= 31 && Math.min(anchor, last) === d ? anchor : d;
+}
 
 /**
  * Parcela "2/6" → "3/6". Devolve `done` quando a última parcela foi concluída (não há próxima a gerar).
