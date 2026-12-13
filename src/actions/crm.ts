@@ -5,6 +5,7 @@ import { hasRole, ownerScope, requireRole, requireFinance, type Ctx } from "@/li
 import { assertOwned, orgCompanyId, orgContactId, orgDealId, orgMemberId } from "@/lib/tenant";
 import { logEvent } from "@/lib/events";
 import { moveToTrash, TRASH_DAYS } from "@/lib/trash";
+import { eraseTitular } from "@/lib/privacy";
 import { customFieldsOf, dateOf, fail, moneyOf, numOr, str, tagsOf } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
 import type { ActivityType } from "@prisma/client";
@@ -79,6 +80,22 @@ export async function deleteContacts(ids: string[]): Promise<ActionResult> {
     const n = await moveToTrash(ctx, "CONTACT", ids);
     revalidatePath("/", "layout");
     return { ok: true, message: `${n} contato(s) na lixeira (${TRASH_DAYS} dias para restaurar)` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * LGPD: apaga de vez o contato e os dados pessoais dele (conversas, mensagens, atividades, notas).
+ * Só administradores. Não passa pela lixeira e não pode ser desfeito.
+ */
+export async function eraseContactData(id: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireRole("ADMIN");
+    const r = await eraseTitular(ctx, id);
+    const kept = Object.entries(r.mantido).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
+    revalidatePath("/", "layout");
+    return { ok: true, message: `Dados apagados: cadastro, ${r.apagado.mensagens} mensagem(ns), ${r.apagado.atividades} atividade(s) e ${r.apagado.notas} nota(s).${kept.length ? ` Ficaram sem vínculo: ${kept.join(", ")}.` : ""}` };
   } catch (e) {
     return fail(e);
   }

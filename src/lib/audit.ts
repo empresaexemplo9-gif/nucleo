@@ -7,6 +7,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   DELETE: "Excluiu",
   RESTORE: "Restaurou",
   PURGE: "Excluiu definitivamente",
+  ERASE: "Apagou dados pessoais",
   EXPORT: "Exportou",
   MEMBER_UPDATE: "Alterou acesso",
   MEMBER_ADD: "Adicionou usuário",

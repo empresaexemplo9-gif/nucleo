@@ -2,6 +2,20 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 13/12/2026 — Rodada 6: dados pessoais (LGPD)
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-003 | Exportação de tudo o que a empresa guarda sobre um contato (cadastro, negócios, atividades, notas, conversas do WhatsApp, registros, propostas, contratos), em JSON. Só administradores | Integração; navegador: download com as 9 seções; gestora recebe 403 |
+| T-003 | Exclusão definitiva dos dados pessoais de um contato: cadastro, conversas e mensagens (inclusive conversa do mesmo número sem vínculo), atividades, notas, histórico e a cópia na lixeira. Negócios, propostas, contratos e registros ficam sem o vínculo, e a quantidade é informada | Integração (3 testes, incluindo outra empresa com o mesmo número intacta); navegador: contato apagado, nada na lixeira, auditoria registrada sem o nome |
+| T-003 | Botões na ficha do contato, visíveis só para administradores | Navegador |
+
+**Parte não entregue de T-003:** exclusão da própria conta de usuário (exige decidir o destino dos registros de que a pessoa é dona e impedir que a empresa fique sem proprietário). Registrada como T-057.
+
+**Limites a conhecer:** negócios, notas de negócios e registros de módulos podem conter o nome da pessoa em texto livre, e isso não é apagado automaticamente; o texto da página pública `/exclusao-de-dados` não foi alterado e deve ser revisto por um advogado.
+
+**Não mudou o banco.**
+
 ## 13/12/2026 — Rodada 5: teste de isolamento, lixeira, auditoria e correções da revisão
 
 **Revisão crítica independente das rodadas 3 e 4.** Nenhum defeito crítico; onze achados, todos conferidos. Corrigidos nesta rodada:
@@ -28,7 +42,7 @@ Achados registrados e não corrigidos: a limpeza de mensagens presas em "enviand
 | T-004 | Lixeira: excluir negócio, contato, empresa ou registro guarda um instantâneo (com atividades, notas, histórico, produtos, checklist) por 30 dias; restaurar recria tudo e religa o que ficou solto | 7 testes de integração (incluindo etapa removida depois da exclusão, vínculo refeito com outro registro e anexos); navegador: excluir, ver na lixeira, restaurar com contagens idênticas |
 | T-004 | Registro de auditoria: exclusões, restaurações, exclusões definitivas, exportações, mudanças de acesso, links de senha e concessão de superadmin | Testes de integração e navegador (tela `/settings/audit`) |
 | T-004 | Telas *Ajustes → Lixeira* (gestores) e *Ajustes → Auditoria* (administradores); limpeza automática pelo agendador | Navegador a 1400 px e 390 px, sem erros; teste de fumaça com 225 rotas, 0 problemas |
-| T-010 | A esteira do GitHub passou a rodar os testes de integração contra um Postgres descartável | **A confirmar na primeira execução** |
+| T-010 | A esteira do GitHub passou a rodar os testes de integração contra um Postgres descartável | Primeira execução (commit `18a878b`) concluída com sucesso nos dois jobs; deploy de produção do mesmo commit pronto |
 
 **Não testado:** limpeza automática de itens vencidos pelo agendador (a função é a mesma do "excluir de vez", que foi testada); exclusão em massa com centenas de registros (cada item é uma transação).
 

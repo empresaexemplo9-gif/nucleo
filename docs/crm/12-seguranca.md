@@ -20,6 +20,7 @@
 | Redirecionamento pós-login só para caminhos internos | implementado | [lido] |
 | Registro de auditoria (exclusões, restaurações, exportações, mudanças de acesso) | implementado | [testado: integração e navegador] |
 | Lixeira com restauração por 30 dias | implementado | [testado: integração e navegador] |
+| Exportação e exclusão definitiva dos dados pessoais de um contato | implementado | [testado: integração e navegador] |
 | Teste automatizado de isolamento entre empresas | implementado | `tests/integration/isolamento.itest.ts`, com teste de mutação |
 
 ## Pendentes, por prioridade
@@ -27,7 +28,7 @@
 | # | Controle | Prioridade | Tarefa |
 |---|---|---|---|
 | S1 | Limite de tentativas de login e de formulário público | P0 | T-001 |
-| S2 | Exclusão real de dados pessoais (conversas, contas) e exportação por titular | P0 | T-003 |
+| S2 | Exclusão da própria conta de usuário (a de contatos está entregue) | P1 | T-057 |
 | S4 | Banco separado para previews; migrações versionadas | P0 | T-005 |
 | S6 | Verificação de e-mail no cadastro; convites com validade | P1 | T-002 |
 | S7 | Verificação em duas etapas | P1 | T-007 |
@@ -40,7 +41,7 @@
 
 ## Riscos de privacidade conhecidos
 
-- A página `/exclusao-de-dados` promete apagar mensagens e dados pessoais, mas não há rotina que apague conversas do WhatsApp nem contas de usuário. **Promessa pública não cumprida pelo sistema** (S2).
+- A página `/exclusao-de-dados` promete apagar mensagens e dados pessoais. Para contatos, o administrador da empresa já consegue fazer isso pela ficha. Para contas de usuário ainda não há rotina (T-057).
 - Prontuários (pacote de saúde) são dados sensíveis. O módulo restringe por perfil, mas a rota de arquivos confere só a empresa, não o perfil mínimo do módulo.
 - Exportações e exclusões são registradas na auditoria; a leitura de dados sensíveis (prontuários) ainda não é (T-055).
 - A lixeira guarda dados pessoais por até 30 dias depois da exclusão. Um pedido de exclusão de titular deve usar "Excluir de vez".
