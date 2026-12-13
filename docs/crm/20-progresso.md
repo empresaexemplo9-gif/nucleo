@@ -13,8 +13,8 @@ Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 | T-014 | Rascunho: o link público mostra aviso em vez do botão de aceite | Navegador |
 | T-015 | Estoque calculado pelo saldo que o pedido deve segurar; pedido travado na transação | Navegador + banco: 2 em estoque, pedido de 3 → −1; cancelar → 2; cancelar de novo → 2; reativar → −1; trocar status → −1 |
 | T-015 | Venda acima do estoque não é recusada; a equipe recebe aviso de estoque negativo | Banco: aviso criado para o responsável e os gestores |
-| T-010 | O build roda tipos, lint e testes antes de tocar no banco; falha mantém a versão anterior em produção | Build local completo; **comportamento na Vercel a confirmar no primeiro deploy** |
-| T-010 | Fluxo do GitHub Actions com as mesmas verificações | **Não executado ainda** |
+| T-010 | O build roda tipos, lint e testes antes de tocar no banco; falha mantém a versão anterior em produção | Build local completo; deploy de produção do commit `32b18d6` concluído na Vercel com as verificações no build |
+| T-010 | Fluxo do GitHub Actions com as mesmas verificações | Execução do commit `32b18d6` concluída com sucesso |
 | T-020, T-021 | Tela "Meu dia" (`/today`): atrasadas, clientes aguardando no WhatsApp, agenda de hoje, negócios parados, sem próximo passo, propostas sem resposta | Navegador: 3 itens corretos com os dados de demonstração; concluir atividade com um clique; sem rolagem horizontal a 390 px; teste de fumaça com 223 rotas, 0 problemas |
 
 **Não testado:** o grupo "clientes aguardando resposta" e o de propostas sem resposta do "Meu dia" não tinham dados no banco de demonstração; falha simulada no meio do aceite (a transação garante por construção, mas não foi provocada); medição de tempo de resposta com 5.000 negócios.
