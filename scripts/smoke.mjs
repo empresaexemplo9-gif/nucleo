@@ -41,7 +41,10 @@ const visit = async (path) => {
 };
 
 let visited = 0;
-for (const p of PUBLIC) (await visit(p), visited++);
+for (const p of PUBLIC) {
+  await visit(p);
+  visited++;
+}
 
 await page.goto(BASE + "/login");
 await page.fill("input[name=email]", EMAIL);
@@ -51,18 +54,27 @@ await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { ti
   process.exit(2);
 });
 
-for (const p of ROUTES) (await visit(p), visited++);
+for (const p of ROUTES) {
+  await visit(p);
+  visited++;
+}
 
 // primeira ficha de cada lista e todas as visões de cada módulo instalado
 const links = async (re) => [...new Set((await page.$$eval("a", (as) => as.map((a) => a.getAttribute("href")))).filter((h) => h && re.test(h)))];
 for (const [list, re] of [["/deals?view=list", /^\/deals\/[^/?]+$/], ["/contacts", /^\/contacts\/[^/?]+$/], ["/companies", /^\/companies\/[^/?]+$/], ["/proposals", /^\/proposals\/[^/?]+$/]]) {
   await page.goto(BASE + list, { waitUntil: "networkidle" });
   const [first] = await links(re);
-  if (first) (await visit(first), visited++);
+  if (first) {
+    await visit(first);
+    visited++;
+  }
 }
 await page.goto(BASE + "/", { waitUntil: "networkidle" });
 for (const m of await links(/^\/m\/[^/?]+$/)) {
-  for (const view of ["", "?view=board", "?view=calendar"]) (await visit(m + view), visited++);
+  for (const view of ["", "?view=board", "?view=calendar"]) {
+    await visit(m + view);
+    visited++;
+  }
   const r = await page.request.get(`${BASE}/api/export/module/${m.split("/")[2]}`);
   if (r.status() !== 200) problems.push(`exportação de ${m} respondeu ${r.status()}`);
 }
