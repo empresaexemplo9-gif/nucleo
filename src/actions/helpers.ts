@@ -1,5 +1,6 @@
 import "server-only";
 import type { ActionResult } from "@/components/use-action";
+import { localToUtc } from "@/lib/zoned";
 
 export function fail(error: unknown): ActionResult {
   const msg = error instanceof Error ? error.message : String(error);
@@ -31,10 +32,15 @@ export function moneyOf(fd: FormData, k: string) {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function dateOf(fd: FormData, k: string) {
+/**
+ * Data de formulário. "AAAA-MM-DD" vira meio-dia UTC (o mesmo dia em qualquer fuso do Brasil);
+ * "AAAA-MM-DDTHH:MM" é a hora local da empresa e precisa do fuso para virar o instante correto.
+ */
+export function dateOf(fd: FormData, k: string, timeZone?: string) {
   const v = str(fd, k);
   if (!v) return null;
-  const d = new Date(v.length === 10 ? v + "T12:00:00" : v);
+  if (timeZone && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return localToUtc(v, timeZone);
+  const d = new Date(v.length === 10 ? v + "T12:00:00Z" : v);
   return isNaN(d.getTime()) ? null : d;
 }
 

@@ -14,8 +14,9 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
   const ci = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const where: Prisma.CompanyWhereInput = {
     orgId: ctx.org.id,
-    ...ownerScope(ctx),
     ...(sp.owner ? { ownerId: sp.owner === "me" ? ctx.user.id : sp.owner } : {}),
+    // por último: a visibilidade "apenas os próprios registros" nunca é sobrescrita pelo filtro de responsável
+    ...ownerScope(ctx),
     ...(sp.tag ? { tags: { has: sp.tag } } : {}),
     ...(sp.q ? { OR: [{ name: ci(sp.q) }, { document: ci(sp.q) }, { domain: ci(sp.q) }, { city: ci(sp.q) }] } : {}),
   };

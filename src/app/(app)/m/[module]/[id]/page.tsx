@@ -19,7 +19,7 @@ export default async function RecordPage({ params }: { params: Promise<{ module:
   const data = (r.data ?? {}) as Record<string, unknown>;
   const [refs, feed, backlinks, files] = await Promise.all([
     resolveRefs(ctx.org.id, mod.fields, [data]),
-    loadFeed({ recordId: r.id }),
+    loadFeed(ctx.org.id, { recordId: r.id }),
     visibleModules(ctx).then((vis) => loadBacklinks(ctx.org.id, mod.key, r.id, vis)),
     db.storedFile.findMany({ where: { recordId: r.id, orgId: ctx.org.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, mime: true, size: true } }),
   ]);

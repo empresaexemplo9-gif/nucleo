@@ -118,9 +118,12 @@ model User {
   phone        String?
   /// Superadmin da plataforma (além dos e-mails fixos em SUPERADMIN_EMAILS): entra em qualquer empresa e implanta módulos
   superadmin   Boolean  @default(false)
+  /// Última troca de senha: sessões emitidas antes deste instante deixam de valer
+  passwordChangedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  passwordResets  PasswordReset[]
   memberships     Membership[]
   ownedDeals      Deal[]          @relation("DealOwner")
   ownedContacts   Contact[]       @relation("ContactOwner")
@@ -134,6 +137,22 @@ model User {
   createdRecords  ModuleRecord[]  @relation("RecordCreator")
   proposals       Proposal[]      @relation("ProposalOwner")
   notifications   Notification[]
+}
+
+/// Pedido de redefinição de senha: guarda só o hash do token, vale por tempo curto e uma única vez
+model PasswordReset {
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  /// Quem gerou o link pela tela de usuários (vazio quando foi o próprio usuário, por e-mail)
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model Membership {

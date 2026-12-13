@@ -140,27 +140,23 @@ export function ActivitiesView({
 function MonthCalendar({ activities, month, onEdit }: { activities: FeedActivity[]; month: string; onEdit: (a: FeedActivity) => void }) {
   const { settings } = useOrg();
   const set = useParamSetter();
-  const m = new Date(month);
-  const first = new Date(m.getFullYear(), m.getMonth(), 1);
-  const offset = (first.getDay() - settings.weekStartsOn + 7) % 7;
-  const start = new Date(first);
-  start.setDate(start.getDate() - offset);
-  const days = Array.from({ length: 42 }, (_, i) => {
-    const d = new Date(start);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
-  const weekdays = Array.from({ length: 7 }, (_, i) => date(days[i]!, "pt-BR", { weekday: "short" }));
+  // "AAAA-MM" → grade em datas de calendário puras (meio-dia UTC), independentes do fuso do navegador
+  const [year, mon] = month.split("-").map(Number) as [number, number];
+  const m = new Date(Date.UTC(year, mon - 1, 1, 12));
+  const offset = (m.getUTCDay() - settings.weekStartsOn + 7) % 7;
+  const days = Array.from({ length: 42 }, (_, i) => new Date(Date.UTC(year, mon - 1, 1 - offset + i, 12)));
+  const key = (d: Date) => d.toISOString().slice(0, 10);
+  const weekdays = Array.from({ length: 7 }, (_, i) => date(days[i]!, "pt-BR", { weekday: "short", timeZone: "UTC" }));
   const go = (delta: number) => {
-    const t = new Date(m.getFullYear(), m.getMonth() + delta, 1);
-    set("month", `${t.getFullYear()}-${t.getMonth() + 1}`);
+    const t = new Date(Date.UTC(year, mon - 1 + delta, 1, 12));
+    set("month", `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`);
   };
   const today = dayKey(new Date());
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <Button size="icon" variant="ghost" onClick={() => go(-1)} aria-label="Mês anterior"><ChevronLeft className="size-4" /></Button>
-        <h2 className="font-semibold capitalize">{date(m, "pt-BR", { month: "long", year: "numeric" })}</h2>
+        <h2 className="font-semibold capitalize">{date(m, "pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })}</h2>
         <Button size="icon" variant="ghost" onClick={() => go(1)} aria-label="Próximo mês"><ChevronRight className="size-4" /></Button>
       </div>
       <div className="grid grid-cols-7 border-b border-line text-center text-xs font-medium uppercase text-muted">
@@ -170,12 +166,12 @@ function MonthCalendar({ activities, month, onEdit }: { activities: FeedActivity
       </div>
       <div className="grid grid-cols-7">
         {days.map((d) => {
-          const list = activities.filter((a) => a.dueAt && dayKey(a.dueAt) === dayKey(d));
-          const out = d.getMonth() !== m.getMonth();
+          const list = activities.filter((a) => a.dueAt && dayKey(a.dueAt) === key(d));
+          const out = d.getUTCMonth() !== m.getUTCMonth();
           return (
             <div key={d.toISOString()} className={cn("min-h-28 border-b border-r border-line p-1.5 transition hover:bg-surface-2/40", out && "bg-surface-2/50")}>
-              <span className={cn("inline-flex size-6 items-center justify-center rounded-full text-xs", dayKey(d) === today ? "bg-[var(--chip-active-bg)] font-medium text-[var(--chip-active-fg)]" : out ? "text-muted/60" : "text-muted")}>
-                {d.getDate()}
+              <span className={cn("inline-flex size-6 items-center justify-center rounded-full text-xs", key(d) === today ? "bg-[var(--chip-active-bg)] font-medium text-[var(--chip-active-fg)]" : out ? "text-muted/60" : "text-muted")}>
+                {d.getUTCDate()}
               </span>
               <div className="mt-1 space-y-0.5">
                 {list.slice(0, 4).map((a) => (

@@ -23,7 +23,8 @@ export async function nextNumber(tx: Tx, kind: "proposal" | "order" | "contract"
 }
 
 export const MAX_FILE = 15 * 1024 * 1024;
-const ALLOWED = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+// SVG fica de fora: pode conter script. Logotipo em SVG entra só pelo estúdio de marca (superadmin).
+const ALLOWED = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 /** Guarda um arquivo enviado no ambiente da empresa. */
 export async function storeFile(orgId: string, file: File, allowed = ALLOWED) {

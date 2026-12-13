@@ -42,3 +42,22 @@ export function utcToLocal(d: Date, timeZone: string) {
   const z = zoned(d, timeZone);
   return `${z.key}T${String(z.hour).padStart(2, "0")}:${String(z.minute).padStart(2, "0")}`;
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Início (00:00 local) do dia de `d` no fuso informado, deslocado em N dias. */
+export function dayStartUtc(d: Date, timeZone: string, days = 0) {
+  return localToUtc(`${dayKeyOffset(d, timeZone, days)}T00:00`, timeZone)!;
+}
+
+/** Início (dia 1, 00:00 local) de um mês no fuso informado. `month0` é 0-11 e pode passar dos limites (-1, 12…). */
+export function monthStartUtc(year: number, month0: number, timeZone: string) {
+  const d = new Date(Date.UTC(year, month0, 1));
+  return localToUtc(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-01T00:00`, timeZone)!;
+}
+
+/** Ano e mês (0-11) de um instante no fuso informado. */
+export function monthOf(d: Date, timeZone: string) {
+  const z = zoned(d, timeZone);
+  return { year: z.year, month0: z.month - 1 };
+}

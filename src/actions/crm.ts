@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireRole, requireFinance } from "@/lib/auth";
+import { hasRole, ownerScope, requireRole, requireFinance, type Ctx } from "@/lib/auth";
+import { assertOwned, orgCompanyId, orgContactId, orgDealId, orgMemberId } from "@/lib/tenant";
 import { logEvent } from "@/lib/events";
 import { customFieldsOf, dateOf, fail, moneyOf, numOr, str, tagsOf } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
@@ -12,6 +13,11 @@ async function orgRecordId(orgId: string, id: string | null) {
   if (!id) return null;
   const r = await db.moduleRecord.findFirst({ where: { id, orgId }, select: { id: true } });
   return r?.id ?? null;
+}
+
+/** Com "apenas os próprios registros", o vendedor só mexe nas atividades atribuídas a ele ou criadas por ele. */
+function assertOwnActivity(ctx: Ctx, a: { assigneeId: string | null; createdById: string | null }) {
+  if (ownerScope(ctx).ownerId && a.assigneeId !== ctx.user.id && a.createdById !== ctx.user.id) throw new Error("Você só pode alterar as próprias atividades");
 }
 
 /* ---------------------------- CONTATOS ---------------------------- */
@@ -37,6 +43,9 @@ export async function saveContact(id: string | null, fd: FormData): Promise<Acti
     const ctx = await requireRole("SALES");
     const data = contactData(fd);
     if (!data.name) return { ok: false, error: "Informe o nome" };
+    const before = id ? await db.contact.findFirst({ where: { id, orgId: ctx.org.id }, select: { ownerId: true } }) : null;
+    data.companyId = await orgCompanyId(ctx.org.id, data.companyId);
+    data.ownerId = await orgMemberId(ctx.org.id, data.ownerId, before?.ownerId);
     const newCompany = str(fd, "newCompany");
     if (!data.companyId && newCompany) {
       data.companyId = (await db.company.create({ data: { orgId: ctx.org.id, name: newCompany, ownerId: ctx.user.id } })).id;
@@ -44,6 +53,7 @@ export async function saveContact(id: string | null, fd: FormData): Promise<Acti
     if (id) {
       const existing = await db.contact.findFirst({ where: { id, orgId: ctx.org.id } });
       if (!existing) return { ok: false, error: "Contato não encontrado" };
+      assertOwned(ctx, existing.ownerId);
       await db.contact.update({
         where: { id },
         data: { ...data, customFields: { ...(existing.customFields as object), ...customFieldsOf(fd) } },
@@ -143,9 +153,12 @@ export async function saveCompany(id: string | null, fd: FormData): Promise<Acti
       tags: tagsOf(fd),
     };
     if (!data.name) return { ok: false, error: "Informe o nome" };
+    const before = id ? await db.company.findFirst({ where: { id, orgId: ctx.org.id }, select: { ownerId: true } }) : null;
+    data.ownerId = await orgMemberId(ctx.org.id, data.ownerId, before?.ownerId);
     if (id) {
       const existing = await db.company.findFirst({ where: { id, orgId: ctx.org.id } });
       if (!existing) return { ok: false, error: "Empresa não encontrada" };
+      assertOwned(ctx, existing.ownerId);
       await db.company.update({ where: { id }, data: { ...data, customFields: { ...(existing.customFields as object), ...customFieldsOf(fd) } } });
       revalidatePath("/", "layout");
       return { ok: true, id, message: "Empresa atualizada" };
@@ -183,12 +196,12 @@ export async function saveActivity(id: string | null, fd: FormData): Promise<Act
       title,
       type: (str(fd, "type") ?? "TASK") as ActivityType,
       description: str(fd, "description"),
-      dueAt: dateOf(fd, "dueAt"),
+      dueAt: dateOf(fd, "dueAt", ctx.org.timezone),
       duration: str(fd, "duration") ? numOr(fd, "duration") : null,
-      assigneeId: str(fd, "assigneeId") ?? ctx.user.id,
-      dealId: str(fd, "dealId"),
-      contactId: str(fd, "contactId"),
-      companyId: str(fd, "companyId"),
+      assigneeId: (await orgMemberId(ctx.org.id, str(fd, "assigneeId"), id ? (await db.activity.findFirst({ where: { id, orgId: ctx.org.id }, select: { assigneeId: true } }))?.assigneeId : null)) ?? ctx.user.id,
+      dealId: await orgDealId(ctx, str(fd, "dealId")),
+      contactId: await orgContactId(ctx.org.id, str(fd, "contactId")),
+      companyId: await orgCompanyId(ctx.org.id, str(fd, "companyId")),
       ...(fd.has("recordId") ? { recordId: await orgRecordId(ctx.org.id, str(fd, "recordId")) } : {}),
     };
     // herda contato/empresa do negócio
@@ -200,6 +213,7 @@ export async function saveActivity(id: string | null, fd: FormData): Promise<Act
     if (id) {
       const ex = await db.activity.findFirst({ where: { id, orgId: ctx.org.id } });
       if (!ex) return { ok: false, error: "Atividade não encontrada" };
+      assertOwnActivity(ctx, ex);
       await db.activity.update({ where: { id }, data });
     } else {
       await db.activity.create({ data: { ...data, orgId: ctx.org.id, createdById: ctx.user.id } });
@@ -216,6 +230,7 @@ export async function toggleActivity(id: string, done: boolean): Promise<ActionR
     const ctx = await requireRole("SALES");
     const a = await db.activity.findFirst({ where: { id, orgId: ctx.org.id } });
     if (!a) return { ok: false, error: "Atividade não encontrada" };
+    assertOwnActivity(ctx, a);
     await db.activity.update({ where: { id }, data: { done, doneAt: done ? new Date() : null } });
     if (done)
       await logEvent({ orgId: ctx.org.id, type: "ACTIVITY_DONE", userId: ctx.user.id, dealId: a.dealId, contactId: a.contactId, companyId: a.companyId, data: { title: a.title } });
@@ -229,7 +244,10 @@ export async function toggleActivity(id: string, done: boolean): Promise<ActionR
 export async function deleteActivity(id: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    await db.activity.deleteMany({ where: { id, orgId: ctx.org.id } });
+    const a = await db.activity.findFirst({ where: { id, orgId: ctx.org.id } });
+    if (!a) return { ok: false, error: "Atividade não encontrada" };
+    assertOwnActivity(ctx, a);
+    await db.activity.delete({ where: { id } });
     revalidatePath("/", "layout");
     return { ok: true, message: "Atividade excluída" };
   } catch (e) {
@@ -244,14 +262,20 @@ export async function addNote(fd: FormData): Promise<ActionResult> {
     const ctx = await requireRole("SALES");
     const content = str(fd, "content");
     if (!content) return { ok: false, error: "Escreva a nota" };
+    // a nota só entra na linha do tempo de registros desta empresa que o usuário pode ver
+    const scope = ownerScope(ctx);
+    const contactId = str(fd, "contactId");
+    const companyId = str(fd, "companyId");
+    if (contactId && !(await db.contact.findFirst({ where: { id: contactId, orgId: ctx.org.id, ...scope }, select: { id: true } }))) throw new Error("Contato inválido");
+    if (companyId && !(await db.company.findFirst({ where: { id: companyId, orgId: ctx.org.id, ...scope }, select: { id: true } }))) throw new Error("Empresa inválida");
     await db.note.create({
       data: {
         orgId: ctx.org.id,
         content,
         authorId: ctx.user.id,
-        dealId: str(fd, "dealId"),
-        contactId: str(fd, "contactId"),
-        companyId: str(fd, "companyId"),
+        dealId: await orgDealId(ctx, str(fd, "dealId")),
+        contactId,
+        companyId,
         recordId: await orgRecordId(ctx.org.id, str(fd, "recordId")),
       },
     });
@@ -278,7 +302,11 @@ export async function togglePinNote(id: string): Promise<ActionResult> {
 export async function deleteNote(id: string): Promise<ActionResult> {
   try {
     const ctx = await requireRole("SALES");
-    await db.note.deleteMany({ where: { id, orgId: ctx.org.id } });
+    const n = await db.note.findFirst({ where: { id, orgId: ctx.org.id } });
+    if (!n) return { ok: false, error: "Nota não encontrada" };
+    // quem escreveu, ou gestores e acima
+    if (n.authorId !== ctx.user.id && !hasRole(ctx, "MANAGER")) return { ok: false, error: "Só quem escreveu a nota ou um gestor pode excluí-la" };
+    await db.note.delete({ where: { id } });
     revalidatePath("/", "layout");
     return { ok: true, message: "Nota excluída" };
   } catch (e) {

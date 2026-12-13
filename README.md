@@ -69,7 +69,9 @@ A única referência à desenvolvedora é a assinatura **"Desenvolvido por DRAP"
 - Domínio próprio por empresa (a tela de login exibe a marca do cliente) ou `/login?org=slug`
 - Módulos liga/desliga (empresas, produtos, metas, automações), etiquetas coloridas, motivos de perda
 - Usuários com perfis (Proprietário, Administrador, Gestor, Vendedor, Somente leitura), convites por link e visibilidade “apenas os próprios registros” para vendedores
+- **Esqueci minha senha**: link de uso único por e-mail (60 min) ou gerado por um administrador em *Usuários*; trocar a senha encerra as sessões abertas em outros aparelhos
 - Multiempresa: um usuário pode participar de várias empresas e alternar entre elas
+- Cadastro com o nome de uma empresa já existente vira **pedido de acesso**, aprovado pela administração em *Usuários* (o e-mail não é verificado, então não há entrada automática pelo domínio)
 - Modo claro/escuro e layout responsivo
 
 ## Stack
@@ -84,8 +86,10 @@ Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · Prisma 
    - `AUTH_SECRET` — uma chave longa e aleatória (`openssl rand -base64 32`)
    - `NEXT_PUBLIC_APP_NAME` — nome neutro exibido no login quando nenhuma empresa é identificada (opcional, padrão "Gestão & CRM")
    - `ALLOW_SIGNUP` — `false` para impedir que qualquer pessoa crie empresas (opcional)
+   - `SUPERADMIN_EMAILS` — e-mails do superadmin da plataforma, separados por vírgula. Por segurança, o cadastro público não cria a conta de um e-mail de superadmin; numa instalação nova, defina `ALLOW_SUPERADMIN_SIGNUP=true` só durante o primeiro cadastro e remova em seguida
    - `CRON_SECRET` — protege o agendador de lembretes e follow-ups (`openssl rand -hex 32`)
    - `ANTHROPIC_API_KEY` — só se for oferecer o chatbot com IA (opcional)
+   - `RESEND_API_KEY` e `EMAIL_FROM` — envio do e-mail de "Esqueci minha senha" pelo [Resend](https://resend.com) (opcional; sem elas, um administrador gera o link em *Usuários → Redefinir senha*)
 4. Faça o deploy. O build executa `prisma db push`, criando as tabelas automaticamente.
 5. Acesse `/register` e crie a primeira empresa — funil, etapas e motivos de perda já vêm configurados.
 

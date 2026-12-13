@@ -13,8 +13,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const ci = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const where: Prisma.ContactWhereInput = {
     orgId: ctx.org.id,
-    ...ownerScope(ctx),
     ...(sp.owner ? { ownerId: sp.owner === "me" ? ctx.user.id : sp.owner } : {}),
+    // por último: a visibilidade "apenas os próprios registros" nunca é sobrescrita pelo filtro de responsável
+    ...ownerScope(ctx),
     ...(sp.lifecycle ? { lifecycle: sp.lifecycle } : {}),
     ...(sp.tag ? { tags: { has: sp.tag } } : {}),
     ...(sp.q ? { OR: [{ name: ci(sp.q) }, { email: ci(sp.q) }, { phone: ci(sp.q) }, { company: { name: ci(sp.q) } }] } : {}),
