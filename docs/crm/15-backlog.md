@@ -38,7 +38,7 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-033 | Histórico de execução e simulação das automações | P2 | M | 5 | — |
 | T-034 | Fuso da empresa sem variável global | P1 | M | 1 | — |
 | T-035 | Paginação e agregações no painel e nos relatórios | P1 | M | 1 | — |
-| T-040 | Instrumentação de uso por empresa | P1 | P | 1 | — |
+| T-040 | ✅ Instrumentação de uso por empresa (entregue em 17/12) | P1 | P | 1 | — |
 | T-041 | Medição de tarefas reais de uso | P2 | P | 2 | T-040 |
 | T-050 | Monitoramento de erros | P1 | P | 1 | decisão: Sentry |
 | T-051 | Varredura de dependências | P1 | P | 1 | T-010 |
@@ -51,6 +51,7 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-058 | Busca do titular em texto livre (notas e títulos) antes de apagar, para revisão manual | P2 | P | 1 | — |
 | T-059 | Empresas duplicadas (mesmo CNPJ ou domínio): aviso e mesclagem | P2 | P | 2 | — |
 | T-060 | Chave de duplicado gravada e indexada no contato, para a tela de duplicados não depender de leitura em memória | P2 | P | 8 | T-005 |
+| T-062 | Uso: alerta quando a adoção de uma empresa cai abaixo de um limite; uso por recurso (quais telas) | P2 | P | 2 | T-040 com 4 semanas de dados |
 | T-061 | Cadastro incorporado: validar o fluxo real com a Meta; registrar o número pela API se necessário; retorno para empresas com domínio próprio | P1 | P | 3 | credenciais do app e aprovação da Meta |
 
 ## Fichas completas

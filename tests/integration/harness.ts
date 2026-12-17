@@ -57,7 +57,9 @@ export function form(values: Record<string, string>) {
   return fd;
 }
 
-const tag = `itest-${Date.now().toString(36)}`;
+// única por processo: os arquivos de teste rodam em paralelo e a limpeza apaga tudo o que termina com a etiqueta.
+// Só com o relógio, dois arquivos iniciados no mesmo instante apagavam as empresas um do outro.
+const tag = `itest-${Date.now().toString(36)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Empresa de teste com dono, vendedor, funil e um registro de cada tipo. */
 export async function makeOrg(name: string, settings: Record<string, unknown> = {}) {

@@ -110,6 +110,7 @@ model Organization {
   whatsappMessages  WhatsappMessage[]
   auditLogs         AuditLog[]
   trashItems        TrashItem[]
+  usageDays         UsageDay[]
 }
 
 model User {
@@ -1033,4 +1034,21 @@ model TrashItem {
 
   @@index([orgId, deletedAt])
   @@index([expiresAt])
+}
+
+/// Uso do sistema: uma linha por usuário, por empresa, por dia (no fuso da empresa).
+/// Serve para medir adoção (usuários ativos na semana ÷ usuários com acesso), sem guardar o que a pessoa fez.
+model UsageDay {
+  id     String       @id @default(cuid())
+  orgId  String
+  userId String
+  /// AAAA-MM-DD no fuso da empresa
+  day    String
+  /// Páginas abertas no dia
+  views  Int          @default(1)
+  lastAt DateTime     @default(now())
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, day])
+  @@index([orgId, day])
 }

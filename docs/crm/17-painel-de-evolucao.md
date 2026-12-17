@@ -34,10 +34,10 @@ A meta é para o fim da Fase 4 do roadmap. Não há percentuais de conclusão: c
 
 | Indicador | Valor em 13/12/2026 | Como medir |
 |---|---|---|
-| Testes automatizados | 14 de unidade, 27 de integração, 1 de fumaça | `npm test`, `npm run test:integration`, `npm run test:smoke` |
-| Rotas sem erro no teste de fumaça | 226 de 226 | `npm run test:smoke` |
+| Testes automatizados | 21 de unidade, 30 de integração, 1 de fumaça | `npm test`, `npm run test:integration`, `npm run test:smoke` |
+| Rotas sem erro no teste de fumaça | 227 de 227 | `npm run test:smoke` |
 | Defeitos P0 abertos | 4 (T-001, 005, 016, 017), todos dependentes de decisão externa | `15-backlog.md` |
 | Controles de segurança pendentes | 10 | `12-seguranca.md` |
 | Erros de tipo e de lint | 0 | `npm run check` |
-| Usuários ativos por semana | não medido | depende de T-040 |
+| Usuários ativos por semana | medido desde 17/12/2026 em *Ajustes → Uso das empresas*; ainda sem histórico | tabela `UsageDay` |
 | Tempo das tarefas reais (cadastrar cliente, criar negócio…) | não medido | depende de T-041 |

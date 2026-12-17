@@ -8,10 +8,11 @@ Entregues em 13/12: T-003, T-004, T-006, T-010, T-014, T-015, T-020 e T-021. **T
 
 Entregue depois: T-012 (duplicados e mesclagem).
 
-1. **T-040** instrumentação de uso, para medir se o "Meu dia" aumenta o uso semanal.
-2. **T-053** ampliar os testes de integração para WhatsApp, propostas e contratos.
-3. **T-034** fuso da empresa sem variável global e **T-035** paginação do painel e dos relatórios.
-4. **T-022** distribuição de leads e tempo de primeira resposta.
+Entregue em 17/12: T-040 (medição de uso). Reavaliar o "Meu dia" quando houver 4 semanas de dados.
+
+1. **T-053** ampliar os testes de integração para WhatsApp, propostas e contratos.
+2. **T-034** fuso da empresa sem variável global e **T-035** paginação do painel e dos relatórios.
+3. **T-022** distribuição de leads e tempo de primeira resposta.
 
 ## Decisões que travam tarefas P0
 

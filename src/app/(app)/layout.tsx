@@ -1,3 +1,4 @@
+import { trackUsage } from "@/lib/usage";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { tick } from "@/lib/scheduler";
@@ -42,6 +43,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const waUnread = waAccount ? await db.whatsappConversation.count({ where: { orgId, unread: { gt: 0 }, ...(own.ownerId ? { contact: { ownerId: own.ownerId } } : {}) } }) : null;
   // lembretes e mensagens agendadas também andam enquanto a equipe usa o sistema (complementa o cron)
   after(() => tick(orgId));
+  // medição de adoção: só registra que a pessoa usou o sistema hoje
+  after(() => trackUsage(ctx));
 
   return (
     <OrgProvider

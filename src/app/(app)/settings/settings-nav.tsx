@@ -31,7 +31,10 @@ export function SettingsNav() {
     },
     {
       title: "Controle interno",
-      items: [superadmin && { href: "/settings/modules", label: "Módulos", desc: "Implantação · superadmin" }],
+      items: [
+        superadmin && { href: "/settings/modules", label: "Módulos", desc: "Implantação · superadmin" },
+        superadmin && { href: "/settings/usage", label: "Uso das empresas", desc: "Adoção · superadmin" },
+      ],
     },
     {
       title: "Segurança",

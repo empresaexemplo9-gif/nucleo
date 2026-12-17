@@ -14,6 +14,26 @@ Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 **Banco (aditivo):** colunas opcionais `flowPrivateKeyEnc` e `flowPublicKey` em `WhatsappAccount`; tabela nova `WhatsappFlowSubmission`.
 
 **Não testado:** o Flow aberto num celular de verdade e a verificação de integridade feita pela própria Meta (dependem da publicação em produção). A troca de status do pedido (RECEBIDO → EM_ANDAMENTO → CONCLUIDO) ainda não tem tela; por enquanto todo pedido fica como RECEBIDO.
+## 17/12/2026 — Rodada 9: medição de uso, avisos do build e organização dos branches
+
+| Tarefa | Mudança | Como foi verificado |
+|---|---|---|
+| T-040 | Medição de uso: um registro por usuário, por empresa, por dia (no fuso da empresa), com o número de páginas abertas. Não guarda o que a pessoa fez. A visita do superadmin a uma empresa cliente não conta | Integração (3 testes); navegador: a navegação de uma gestora gerou um registro do dia |
+| T-040 | Tela *Ajustes → Uso das empresas* (superadmin): adoção de cada empresa (ativos em 7 dias ÷ usuários com acesso), tendência de 4 semanas, ativos em 30 dias, negócios criados e mensagens enviadas na semana, último acesso | Navegador a 1400 px e 390 px; quem não é superadmin é redirecionado; teste de fumaça |
+| — | ESLint atualizado para a versão 10 (a 9 deixou de ser suportada), com a compatibilidade dos plugins embutidos declarada | Instalação limpa sem avisos; log de build da Vercel conferido |
+| — | Scripts de instalação do Prisma e do esbuild aprovados (`allowScripts`). No npm 12 os não aprovados são bloqueados | Instalação limpa com npm 10 e npm 12; log de build da Vercel conferido |
+| — | Testes de integração: a etiqueta que identifica os dados de cada arquivo passou a ser única por processo | Três execuções seguidas, 30 de 30. Antes, dois arquivos iniciados no mesmo instante podiam apagar os dados um do outro (visto como deadlock no Postgres) |
+
+**Branches:** o responsável deixou o repositório só com `main`, que voltou a ser o padrão do GitHub. Os envios desta sessão vão direto para `main`.
+
+**Aviso que permanece no build:** "Unknown env config cache-dir". Vem da máquina de build da Vercel, não do projeto.
+
+**A medição começa em 17/12/2026.** Antes disso não há registro: a tendência de 4 semanas só fica completa em meados de janeiro, e só então dá para dizer se o "Meu dia" mudou o uso semanal.
+
+**Banco:** tabela nova `UsageDay` (aditivo).
+
+**Entrou por outra sessão** (não revisado aqui): WhatsApp Flows com endpoint cifrado e pedidos com protocolo (commit `c16d45c`).
+
 ## 13/12/2026 — Rodada 8: WhatsApp pelo cadastro incorporado da Meta, para todas as empresas
 
 Pedido do responsável: o retorno do cadastro incorporado deve funcionar como recurso geral, para todas as empresas atuais e futuras.
