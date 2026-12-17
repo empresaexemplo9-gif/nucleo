@@ -14,14 +14,14 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 
 ## Estado atual (resumo)
 
-- Sistema em produção na Vercel. O branch padrão do repositório é `principal` (até 17/12/2026 era `main`; os registros antigos desta pasta usam o nome antigo).
+- Sistema em produção na Vercel, publicado a partir do branch `main`, que é o único do repositório e o padrão do GitHub desde 17/12/2026.
 - Diagnóstico completo em `01-diagnostico-atual.md`, com notas por categoria.
 - Duas rodadas de correção entregues e publicadas: segurança e isolamento; recuperação de senha, fuso horário e formulário público.
 - Terceira e quarta rodadas (integridade, aceite atômico, estoque, barreira de deploy e a tela "Meu dia"): ver `20-progresso.md`.
 
 ## Como trabalhar neste repositório
 
-- **Branch único:** `principal`. Não criar branches nem PRs. Cada envio publica em produção (decisão do responsável pelo projeto em 13/12/2026). **Atenção:** o branch de produção configurado na Vercel precisa ser `principal`; enquanto ainda for `main`, os envios são espelhados nos dois.
+- **Branch único:** `main`. Não criar branches nem PRs. Cada envio para `main` publica em produção (decisão do responsável pelo projeto em 13/12/2026).
 - **Antes de enviar:** `npm run check` (tipos, lint e testes), `npm run test:integration` (com banco local) e `npm run build`.
 - **Next.js 16:** ler `AGENTS.md`; a versão tem mudanças em relação às anteriores.
 - **Banco:** a estrutura é sincronizada no build por `prisma db push`. Só fazer mudanças aditivas (colunas opcionais, tabelas novas) até existir histórico de migrações (ver ADR-002).
@@ -45,7 +45,6 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 2. Armazenamento de arquivos (Vercel Blob ou S3) para anexos acima de 3 MB.
 3. Banco separado para previews.
 4. Provedor de cobrança (Pix e boleto) e de e-mail (Resend já suportado no código).
-5. Trocar o branch de produção da Vercel para `principal` (*Settings → Environments → Production → Branch Tracking*) e, depois, apagar o branch `main`.
 
 ## Mapa da documentação
 

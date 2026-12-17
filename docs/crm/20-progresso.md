@@ -169,4 +169,4 @@ Build, tipos e lint; 34 telas; instalação dos 60 módulos e 180 visões; três
 ## Problemas operacionais encontrados
 
 - **Banco compartilhado entre preview e produção** (provável): o preview de um branch criou uma coluna e bloqueou os deploys dos demais. Resolvido ao mesclar o branch; a causa continua (ADR-002).
-- **Branch padrão do GitHub** é `claude/vigilant-lovelace-y65nfg`, não `main`. A troca e a exclusão dos branches antigos não são permitidas pelo acesso desta sessão.
+- **Branches do GitHub:** resolvido em 17/12/2026 pelo responsável. O repositório ficou só com `main`, que passou a ser o padrão. (O acesso desta sessão não permite trocar o padrão nem apagar branches.)

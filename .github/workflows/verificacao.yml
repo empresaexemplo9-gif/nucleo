@@ -4,8 +4,7 @@
 name: Verificação
 on:
   push:
-    # "main" fica aqui só até a produção da Vercel passar a sair de "principal"
-    branches: [principal, main]
+    branches: [main]
   pull_request:
 permissions:
   contents: read
