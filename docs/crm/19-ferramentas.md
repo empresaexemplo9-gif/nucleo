@@ -45,6 +45,22 @@ Aplicar os que couberem e registrar em `20-progresso.md` os que não puderam ser
 | Gerador de dados sintéticos | já existe | `npm run db:seed` (exige as variáveis do `.env` exportadas no terminal) |
 | Avaliação das respostas da IA | criar junto com T-031 | Só faz sentido quando houver mais de um recurso de IA |
 
+## Scripts de instalação aprovados (`allowScripts`)
+
+O npm passou a exigir aprovação explícita dos pacotes que rodam scripts ao instalar; na versão 12, os não aprovados são bloqueados. O `package.json` aprova quatro, na versão exata em uso: `prisma`, `@prisma/client`, `@prisma/engines` e `esbuild`.
+
+**Ao atualizar qualquer um deles,** a aprovação antiga deixa de valer e o aviso volta. Para reaprovar, com o npm atual:
+
+```bash
+npx npm@latest install-scripts ls
+```
+
+```bash
+npx npm@latest install-scripts approve prisma @prisma/client @prisma/engines esbuild
+```
+
+Remova do `package.json` as linhas das versões antigas e envie a alteração. Aprove só pacotes que você reconhece: o script roda com acesso à máquina de build.
+
 ## Limitações conhecidas
 
 - Os testes de integração cobrem negócios, contatos, empresas, atividades, notas, usuários, funis, registros de módulo e lixeira. WhatsApp, propostas, contratos, formulário público e arquivos ainda não têm teste (T-053).
