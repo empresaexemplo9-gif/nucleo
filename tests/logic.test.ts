@@ -9,7 +9,7 @@ import { isOptOut } from "../src/lib/whatsapp/opt-out";
 import { contactKeys, groupByKeys } from "../src/lib/contact-keys";
 import { MODULE_TEMPLATES } from "../src/lib/module-templates";
 import { parseCsv, toCsv } from "../src/lib/csv";
-import { chargeState, gatewayEffect, monthlyDueDates, splitInstallments, validDocument } from "../src/lib/client-billing";
+import { chargeState, chargeTransition, gatewayEffect, monthlyDueDates, splitInstallments, validDocument } from "../src/lib/client-billing";
 import { dayStartUtc, localToUtc, monthOf, monthStartUtc, utcToLocal } from "../src/lib/zoned";
 
 const SP = "America/Sao_Paulo";
@@ -181,11 +181,34 @@ test("gateway: CPF e CNPJ são conferidos pelos dígitos verificadores", () => {
   for (const bad of ["529.982.247-26", "11.222.333/0001-80", "111.111.111-11", "00000000000000", "123", "", null]) assert.equal(validDocument(bad), null, String(bad));
 });
 
-test("gateway: só pagamento recebido ou confirmado dá baixa; estorno reabre; exclusão solta o vínculo", () => {
-  assert.equal(gatewayEffect("PAYMENT_RECEIVED"), "paid");
-  assert.equal(gatewayEffect("PAYMENT_CONFIRMED"), "paid");
+test("gateway: confirmado e recebido são coisas diferentes; estorno reabre; contestação vai para revisão", () => {
+  assert.equal(gatewayEffect("PAYMENT_CONFIRMED"), "confirmed");
+  assert.equal(gatewayEffect("PAYMENT_RECEIVED"), "settled");
   assert.equal(gatewayEffect("PAYMENT_REFUNDED"), "reopen");
   assert.equal(gatewayEffect("PAYMENT_RECEIVED_IN_CASH_UNDONE"), "reopen");
   assert.equal(gatewayEffect("PAYMENT_DELETED"), "unlink");
+  for (const e of ["PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_CHARGEBACK_DISPUTE", "PAYMENT_PARTIALLY_REFUNDED", "PAYMENT_RESTORED"]) assert.equal(gatewayEffect(e), "review", e);
   for (const e of ["PAYMENT_CREATED", "PAYMENT_OVERDUE", "PAYMENT_UPDATED", "PAYMENT_BANK_SLIP_VIEWED", "PAYMENT_AWAITING_RISK_ANALYSIS", "QUALQUER"]) assert.equal(gatewayEffect(e), "none", e);
+});
+
+test("gateway: a decisão sobre um aviso não depende da ordem de chegada", () => {
+  const c = (status: string, o: Partial<{ settled: boolean; gatewayEventAt: string | null; reversed: boolean }> = {}) => ({ status, settled: false, gatewayEventAt: null, reversed: false, ...o });
+  const t = "2031-01-10 10:00:00";
+  assert.deepEqual(chargeTransition(c("OPEN"), "confirmed", t), { kind: "pay", settle: false });
+  assert.deepEqual(chargeTransition(c("OPEN"), "settled", t), { kind: "pay", settle: true });
+  assert.deepEqual(chargeTransition(c("PAID"), "settled", t), { kind: "settle" });
+  assert.equal(chargeTransition(c("PAID", { settled: true }), "confirmed", t).kind, "ignore"); // liquidado não volta a confirmado
+  assert.equal(chargeTransition(c("PAID", { settled: true }), "settled", t).kind, "ignore");
+  assert.equal(chargeTransition(c("OPEN", { gatewayEventAt: "2031-01-12 00:00:00", reversed: true }), "settled", t).kind, "ignore"); // pagamento anterior ao estorno
+  assert.deepEqual(chargeTransition(c("OPEN", { gatewayEventAt: "2031-01-09 00:00:00", reversed: true }), "settled", t), { kind: "pay", settle: true });
+  assert.equal(chargeTransition(c("OPEN", { reversed: true }), "settled", null).kind, "review"); // sem data, depois de estorno
+  assert.deepEqual(chargeTransition(c("PAID"), "reopen", t), { kind: "reopen" });
+  assert.equal(chargeTransition(c("PAID", { gatewayEventAt: "2031-01-11 00:00:00" }), "reopen", t).kind, "ignore");
+  assert.deepEqual(chargeTransition(c("OPEN"), "reopen", t), { kind: "reopen" }); // estorno que chega antes do pagamento
+  assert.equal(chargeTransition(c("CANCELED"), "reopen", t).kind, "ignore");
+  assert.deepEqual(chargeTransition(c("OPEN"), "unlink", t), { kind: "unlink" });
+  assert.equal(chargeTransition(c("PAID"), "unlink", t).kind, "review");
+  assert.equal(chargeTransition(c("CANCELED"), "settled", t).kind, "review");
+  assert.equal(chargeTransition(c("PAID"), "review", t).kind, "review");
+  assert.deepEqual(chargeTransition(c("PAID"), "none", t), { kind: "note" });
 });

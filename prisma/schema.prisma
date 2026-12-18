@@ -1107,6 +1107,18 @@ model ClientCharge {
   /// Cobrança emitida no gateway (Asaas): identificador e última situação informada por ele
   gatewayId    String?
   gatewayStatus String?
+  /// Tentativa de emissão em curso ou de resultado incerto: gravada ANTES de chamar o gateway.
+  /// Enquanto existir sem gatewayId, a cobrança não é emitida de novo sem antes conferir no gateway.
+  gatewayAttemptAt  DateTime?
+  gatewayAttemptKey String?
+  /// Parcelamento no gateway a que a parcela pertence (cartão parcelado)
+  gatewayInstallmentId String?
+  /// Motivo pelo qual a cobrança precisa de conferência manual no gateway; bloqueia a emissão automática
+  gatewayReview String?
+  /// Data/hora (do gateway) do último aviso que mudou a situação: avisos mais antigos são ignorados
+  gatewayEventAt String?
+  /// Dinheiro disponível na conta (recebido). Cobrança paga sem esta data foi confirmada, mas ainda não liquidada.
+  settledAt    DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -1157,4 +1169,14 @@ model ClientRequestMessage {
   request      ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
   @@index([requestId, createdAt])
+}
+
+/// Avisos do gateway já processados: o identificador do evento impede processar duas vezes a mesma entrega.
+model GatewayEvent {
+  id        String   @id
+  paymentId String
+  event     String
+  createdAt DateTime @default(now())
+
+  @@index([paymentId])
 }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { clientDetail } from "@/lib/clients";
-import { chargeState } from "@/lib/client-billing";
+import { awaitingSettlement, chargeState } from "@/lib/client-billing";
 import { MODULE_TEMPLATES } from "@/lib/module-templates";
 import { ROLE_LABELS } from "@/lib/auth";
 import { date, dateTime, dayKey, money, toDateInput } from "@/lib/format";
@@ -37,7 +37,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       }}
       gateway={{ enabled: !!asaasConfig(), sandbox: !!asaasConfig()?.sandbox }}
       users={d.org.memberships.map((m) => ({ name: m.user.name, email: m.user.email, role: ROLE_LABELS[m.role] }))}
-      totals={{ open: fmt(open.reduce((s, c) => s + Number(c.amount), 0)), overdue: fmt(open.filter((c) => chargeState(c, today) === "OVERDUE").reduce((s, c) => s + Number(c.amount), 0)), paid: fmt(d.charges.filter((c) => c.status === "PAID").reduce((s, c) => s + Number(c.amount), 0)) }}
+      totals={{ open: fmt(open.reduce((s, c) => s + Number(c.amount), 0)), overdue: fmt(open.filter((c) => chargeState(c, today) === "OVERDUE").reduce((s, c) => s + Number(c.amount), 0)), paid: fmt(d.charges.filter((c) => c.status === "PAID" && !awaitingSettlement(c)).reduce((s, c) => s + Number(c.amount), 0)), confirmed: fmt(d.charges.filter(awaitingSettlement).reduce((s, c) => s + Number(c.amount), 0)), hasConfirmed: d.charges.some(awaitingSettlement) }}
       charges={d.charges.map((c) => ({
         id: c.id,
         kind: c.kind,
@@ -53,6 +53,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         state: chargeState(c, today),
         paymentUrl: c.paymentUrl ?? "",
         emitted: !!c.gatewayId,
+        settled: !awaitingSettlement(c),
+        hold: c.gatewayReview ? ("review" as const) : !c.gatewayId && c.gatewayAttemptAt ? ("pending" as const) : null,
+        review: c.gatewayReview ?? "",
       }))}
       requests={d.requests.map((r) => ({
         id: r.id,

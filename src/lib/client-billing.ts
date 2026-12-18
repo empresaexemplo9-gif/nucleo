@@ -66,13 +66,62 @@ export function validDocument(raw: string | null | undefined): string | null {
   return null;
 }
 
+export type GatewayEffect = "confirmed" | "settled" | "reopen" | "unlink" | "review" | "none";
+
 /**
- * O que um aviso do gateway faz com a cobrança: "paid" dá baixa, "reopen" volta a ficar em aberto
- * (estorno ou baixa desfeita), "unlink" solta a cobrança que foi apagada no gateway. Os demais só atualizam a situação.
+ * O que um aviso do gateway significa para a cobrança:
+ *  - "confirmed": o cliente pagou, mas o dinheiro ainda não está disponível (cartão, por exemplo);
+ *  - "settled": dinheiro recebido na conta;
+ *  - "reopen": estorno ou baixa desfeita;
+ *  - "unlink": a cobrança foi apagada no gateway;
+ *  - "review": precisa de conferência humana (contestação, estorno parcial, cobrança restaurada).
+ * Os demais só atualizam a situação informada.
  */
-export function gatewayEffect(event: string): "paid" | "reopen" | "unlink" | "none" {
-  if (event === "PAYMENT_RECEIVED" || event === "PAYMENT_CONFIRMED") return "paid";
-  if (event === "PAYMENT_REFUNDED" || event === "PAYMENT_RECEIVED_IN_CASH_UNDONE" || event === "PAYMENT_CHARGEBACK_REQUESTED") return "reopen";
+export function gatewayEffect(event: string): GatewayEffect {
+  if (event === "PAYMENT_CONFIRMED") return "confirmed";
+  if (event === "PAYMENT_RECEIVED") return "settled";
+  if (event === "PAYMENT_REFUNDED" || event === "PAYMENT_RECEIVED_IN_CASH_UNDONE") return "reopen";
   if (event === "PAYMENT_DELETED") return "unlink";
+  if (event === "PAYMENT_PARTIALLY_REFUNDED" || event === "PAYMENT_RESTORED" || event.startsWith("PAYMENT_CHARGEBACK") || event === "PAYMENT_AWAITING_CHARGEBACK_REVERSAL") return "review";
   return "none";
+}
+
+export type ChargeSnapshot = { status: string; settled: boolean; gatewayEventAt: string | null; reversed: boolean };
+export type ChargeTransition =
+  | { kind: "ignore"; reason: string }
+  | { kind: "note" }
+  | { kind: "review"; reason: string }
+  | { kind: "pay"; settle: boolean }
+  | { kind: "settle" }
+  | { kind: "reopen" }
+  | { kind: "unlink" };
+
+/**
+ * Decide o que fazer com um aviso, sem depender da ordem de chegada. `eventAt` é a data do evento no gateway
+ * ("AAAA-MM-DD HH:MM:SS"). Um aviso mais antigo que o último que mudou a situação é ignorado; um pagamento
+ * já liquidado não volta a "confirmado"; pagamento sem data que chega depois de um estorno vai para revisão.
+ */
+export function chargeTransition(c: ChargeSnapshot, effect: GatewayEffect, eventAt: string | null): ChargeTransition {
+  if (effect === "none") return { kind: "note" };
+  if (effect === "review") return { kind: "review", reason: "O Asaas informou contestação, estorno parcial ou restauração desta cobrança." };
+  if (eventAt && c.gatewayEventAt && eventAt < c.gatewayEventAt) return { kind: "ignore", reason: "aviso mais antigo que a situação atual" };
+  if (effect === "confirmed" || effect === "settled") {
+    if (!eventAt && c.reversed) return { kind: "review", reason: "Pagamento informado depois de um estorno, sem data para ordenar." };
+    if (c.status === "CANCELED") return { kind: "review", reason: "O Asaas informou pagamento de uma cobrança cancelada aqui." };
+    if (c.status === "PAID") return effect === "settled" && !c.settled ? { kind: "settle" } : { kind: "ignore", reason: "já registrado" };
+    return { kind: "pay", settle: effect === "settled" };
+  }
+  // O estorno pode chegar ANTES do aviso do pagamento que ele desfaz: numa cobrança em aberto ele também é registrado,
+  // para que o pagamento antigo, ao chegar depois, seja reconhecido como anterior ao estorno.
+  if (effect === "reopen") return c.status === "CANCELED" ? { kind: "ignore", reason: "cobrança cancelada" } : { kind: "reopen" };
+  // unlink
+  return c.status === "PAID" ? { kind: "review", reason: "A cobrança foi apagada no Asaas depois de paga." } : { kind: "unlink" };
+}
+
+/**
+ * Paga, mas com o dinheiro ainda a caminho: só quando o gateway avisou "confirmado" e ainda não avisou "recebido".
+ * Baixas manuais e cobranças pagas antes de existir o controle de liquidação contam como recebidas (sem ajuste de dados).
+ */
+export function awaitingSettlement(c: { status: string; settledAt: Date | null; gatewayStatus: string | null }) {
+  return c.status === "PAID" && !c.settledAt && c.gatewayStatus === "CONFIRMED";
 }

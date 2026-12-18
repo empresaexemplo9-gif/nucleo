@@ -5,17 +5,17 @@ import { ArrowLeft, CalendarClock, Check, ExternalLink, Send, MessagesSquare, Pe
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, Select, StatCard, Tabs, Textarea } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { RequestThread, type ThreadMessage } from "@/components/request-thread";
-import { answerClientRequest, deleteCharge, emitCharges, generateCharges, markRequestSeen, saveCharge, saveClientAccount, setChargeStatus } from "@/actions/clients";
+import { answerClientRequest, deleteCharge, emitCharges, generateCharges, resolveGatewayReview, markRequestSeen, saveCharge, saveClientAccount, setChargeStatus } from "@/actions/clients";
 import { ACCOUNT_STATUS, CHARGE_KINDS, CHARGE_METHODS, CHARGE_STATE, MAX_INSTALLMENTS, REQUEST_STATUS, REQUEST_TYPES, splitInstallments } from "@/lib/client-billing";
 
-type Charge = { id: string; kind: string; description: string; method: string; installment: number; installments: number; amount: number; amountLabel: string; due: string; dueLabel: string; paidLabel: string | null; state: string; paymentUrl: string; emitted: boolean };
+type Charge = { id: string; kind: string; description: string; method: string; installment: number; installments: number; amount: number; amountLabel: string; due: string; dueLabel: string; paidLabel: string | null; state: string; paymentUrl: string; emitted: boolean; settled: boolean; hold: "review" | "pending" | null; review: string };
 type Gateway = { enabled: boolean; sandbox: boolean };
 type Req = { id: string; type: string; subject: string; status: string; unread: boolean; by: string; when: string; preferred: string | null; scheduled: string | null; scheduledInput: string; module: string | null; messages: ThreadMessage[] };
 type Account = { status: string; plan: string; setupValue: string; monthlyValue: string; contractLabel: string; contractSignedAt: string; notes: string; document: string; billingEmail: string };
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function ClientAdmin({ org, account, gateway, users, totals, charges, requests }: { gateway: Gateway; org: { id: string; name: string; isPlatform: boolean; since: string; timezone: string; todayInTz: string }; account: Account; users: { name: string; email: string; role: string }[]; totals: { open: string; overdue: string; paid: string }; charges: Charge[]; requests: Req[] }) {
+export function ClientAdmin({ org, account, gateway, users, totals, charges, requests }: { gateway: Gateway; org: { id: string; name: string; isPlatform: boolean; since: string; timezone: string; todayInTz: string }; account: Account; users: { name: string; email: string; role: string }[]; totals: { open: string; overdue: string; paid: string; confirmed: string; hasConfirmed: boolean }; charges: Charge[]; requests: Req[] }) {
   const unread = requests.filter((r) => r.unread).length;
   const [tab, setTab] = useState<"billing" | "requests" | "access">(unread ? "requests" : "billing");
   return (
@@ -39,14 +39,22 @@ export function ClientAdmin({ org, account, gateway, users, totals, charges, req
 
 /* ------------------------------ Valores e parcelas ------------------------------ */
 
-function Billing({ orgId, totals, charges, today, gateway, hasDocument }: { gateway: Gateway; hasDocument: boolean; orgId: string; totals: { open: string; overdue: string; paid: string }; charges: Charge[]; today: string }) {
+function Billing({ orgId, totals, charges, today, gateway, hasDocument }: { gateway: Gateway; hasDocument: boolean; orgId: string; totals: { open: string; overdue: string; paid: string; confirmed: string; hasConfirmed: boolean }; charges: Charge[]; today: string }) {
   const { run, pending } = useAction();
   const [editing, setEditing] = useState<Charge | null>(null);
   const [kind, setKind] = useState("SETUP");
   const [method, setMethod] = useState("BOLETO");
   const [amount, setAmount] = useState("");
   const [count, setCount] = useState("1");
-  const pendingEmit = charges.filter((c) => !c.emitted && (c.state === "OPEN" || c.state === "OVERDUE")).length;
+  const pendingEmit = charges.filter((c) => !c.emitted && !c.hold && (c.state === "OPEN" || c.state === "OVERDUE")).length;
+  const held = charges.filter((c) => c.hold === "pending" && (c.state === "OPEN" || c.state === "OVERDUE")).length;
+  const resolve = (c: Charge) => {
+    if (c.emitted) return confirm(`${c.review}\n\nJá conferiu no Asaas? O alerta será retirado.`) && run(() => resolveGatewayReview(c.id));
+    const id = prompt(`${c.review || "A emissão ficou sem confirmação."}\n\nConfira no Asaas. Se a cobrança existe por lá, cole o identificador (pay_…) para vincular.\nSe NÃO existe, deixe em branco para liberar uma nova emissão.`);
+    if (id === null) return;
+    if (!id.trim() && !confirm("Confirma que não existe cobrança válida no Asaas para esta parcela? Uma nova poderá ser emitida.")) return;
+    run(() => resolveGatewayReview(c.id, id.trim() || undefined));
+  };
   const monthly = kind === "MONTHLY";
   const max = monthly ? 36 : MAX_INSTALLMENTS[method]!;
   const value = Number(amount.replace(/\./g, "").replace(",", ".")) || 0;
@@ -57,7 +65,7 @@ function Billing({ orgId, totals, charges, today, gateway, hasDocument }: { gate
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="A receber" value={totals.open} />
         <StatCard label="Em atraso" value={totals.overdue} />
-        <StatCard label="Recebido" value={totals.paid} />
+        <StatCard label="Recebido" value={totals.paid} sub={totals.hasConfirmed ? `+ ${totals.confirmed} pago, a liquidar` : undefined} />
       </div>
       <Card className="p-5">
         <CardHeader icon={<Receipt />} title="Lançar cobrança" description="Divida um valor em parcelas no boleto, no cartão ou no Pix, ou lance várias mensalidades de uma vez. Cada parcela pode ser ajustada depois." />
@@ -97,7 +105,7 @@ function Billing({ orgId, totals, charges, today, gateway, hasDocument }: { gate
                 ? "Para emitir no Asaas, informe o CPF ou CNPJ do cliente na aba Contrato e acesso."
                 : `Asaas conectado${gateway.sandbox ? " em ambiente de testes" : ""}: emita boleto, Pix ou cartão e a baixa chega sozinha quando o cliente paga.`
           }
-          action={gateway.enabled && pendingEmit > 0 ? <Button size="sm" disabled={pending || !hasDocument} onClick={() => run(() => emitCharges(orgId))}><Send className="size-3.5" /> Emitir {pendingEmit} no Asaas</Button> : undefined}
+          action={gateway.enabled && pendingEmit + held > 0 ? <Button size="sm" disabled={pending || !hasDocument} onClick={() => run(() => emitCharges(orgId))}><Send className="size-3.5" /> {pendingEmit ? `Emitir ${pendingEmit} no Asaas` : `Conferir ${held} no Asaas`}</Button> : undefined}
         />
         {charges.length ? (
           <div className="relative overflow-x-auto">
@@ -120,15 +128,17 @@ function Billing({ orgId, totals, charges, today, gateway, hasDocument }: { gate
                       {c.description}{c.installments > 1 ? ` · ${c.installment}/${c.installments}` : ""}
                       <span className="ml-2 text-xs text-muted">{CHARGE_KINDS[c.kind]}</span>
                       {c.emitted && <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted">Asaas</span>}
+                      {c.hold === "pending" && <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--warn)]" title="A emissão não foi confirmada pelo Asaas. Não será emitida de novo antes de conferir.">em verificação</span>}
+                      {c.hold === "review" && <button type="button" className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--err)] underline" title={c.review} disabled={pending} onClick={() => resolve(c)}>revisar no Asaas</button>}
                       {c.paymentUrl && <a href={c.paymentUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 text-xs text-accent-text hover:underline">link <ExternalLink className="size-3" /></a>}
                     </td>
                     <td className="py-2 pr-4 text-muted">{CHARGE_METHODS[c.method]}</td>
                     <td className="whitespace-nowrap py-2 pr-4 font-medium">{c.amountLabel}</td>
-                    <td className="py-2 pr-4"><Badge color={CHARGE_STATE[c.state]!.color} dot>{CHARGE_STATE[c.state]!.label}{c.paidLabel ? ` em ${c.paidLabel}` : ""}</Badge></td>
+                    <td className="py-2 pr-4"><Badge color={CHARGE_STATE[c.state]!.color} dot>{CHARGE_STATE[c.state]!.label}{c.paidLabel ? ` em ${c.paidLabel}` : ""}{c.state === "PAID" && !c.settled ? " · a liquidar" : ""}</Badge></td>
                     <td className="whitespace-nowrap py-2 text-right">
-                      {(c.state === "OPEN" || c.state === "OVERDUE") && <Button size="sm" variant="soft" disabled={pending} onClick={() => run(() => setChargeStatus(c.id, "PAID"))}><Check className="size-3.5" /> Dar baixa</Button>}
+                      {!c.hold && (c.state === "OPEN" || c.state === "OVERDUE") && <Button size="sm" variant="soft" disabled={pending} onClick={() => run(() => setChargeStatus(c.id, "PAID"))}><Check className="size-3.5" /> Dar baixa</Button>}
                       {(c.state === "PAID" || c.state === "CANCELED") && <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => setChargeStatus(c.id, "OPEN"))}><RotateCcw className="size-3.5" /> Reabrir</Button>}
-                      {gateway.enabled && hasDocument && !c.emitted && (c.state === "OPEN" || c.state === "OVERDUE") && <Button size="icon" variant="ghost" aria-label="Emitir no Asaas" title="Emitir no Asaas" disabled={pending} onClick={() => run(() => emitCharges(orgId, c.id))}><Send className="size-3.5" /></Button>}
+                      {gateway.enabled && hasDocument && !c.emitted && !c.hold && (c.state === "OPEN" || c.state === "OVERDUE") && <Button size="icon" variant="ghost" aria-label="Emitir no Asaas" title="Emitir no Asaas" disabled={pending} onClick={() => run(() => emitCharges(orgId, c.id))}><Send className="size-3.5" /></Button>}
                       <Button size="icon" variant="ghost" aria-label="Editar cobrança" onClick={() => setEditing(c)}><Pencil className="size-3.5" /></Button>
                       {(c.state === "OPEN" || c.state === "OVERDUE") && <Button size="icon" variant="ghost" aria-label="Cancelar cobrança" title="Cancelar" disabled={pending} onClick={() => confirm("Cancelar esta cobrança? Ela continua no histórico.") && run(() => setChargeStatus(c.id, "CANCELED"))}><X className="size-3.5" /></Button>}
                       {c.state !== "PAID" && <Button size="icon" variant="ghost" aria-label="Excluir cobrança" title="Excluir" disabled={pending} onClick={() => confirm("Excluir esta cobrança de vez?") && run(() => deleteCharge(c.id))}><Trash2 className="size-3.5" /></Button>}

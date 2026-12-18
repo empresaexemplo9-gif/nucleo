@@ -1,4 +1,5 @@
 import "server-only";
+import { assertOutbound } from "./isolation";
 
 /**
  * Gateway de pagamento (Asaas): emissão de boleto, Pix e cartão para as cobranças dos clientes da plataforma.
@@ -13,11 +14,25 @@ export function asaasConfig() {
 }
 export const asaasEnabled = () => !!asaasConfig();
 
-export class AsaasError extends Error {}
+/**
+ * `uncertain`: o Asaas pode ter executado o pedido mesmo sem resposta válida (queda de rede, tempo esgotado,
+ * erro 5xx, resposta ilegível). Nesses casos não se repete a operação sem antes conferir.
+ */
+export class AsaasError extends Error {
+  constructor(message: string, readonly uncertain = false, readonly status = 0) {
+    super(message);
+  }
+}
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const cfg = asaasConfig();
   if (!cfg) throw new AsaasError("O gateway de pagamento não está configurado.");
+  // bloqueio de ambiente isolado: nada saiu, então é uma recusa certa (a tentativa pode ser desfeita)
+  try {
+    assertOutbound("Asaas", cfg.base);
+  } catch (e) {
+    throw new AsaasError(e instanceof Error ? e.message : "Envio bloqueado.");
+  }
   let res: Response;
   try {
     res = await fetch(cfg.base + path, {
@@ -28,17 +43,20 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       cache: "no-store",
     });
   } catch {
-    throw new AsaasError("Não foi possível falar com o Asaas. Tente de novo em instantes.");
+    throw new AsaasError("Não foi possível falar com o Asaas. Tente de novo em instantes.", true);
   }
   const json = (await res.json().catch(() => null)) as { errors?: { description?: string }[] } | null;
   if (!res.ok) {
     const detail = json?.errors?.map((e) => e.description).filter(Boolean).join(" ");
-    throw new AsaasError(res.status === 401 ? "O Asaas recusou a chave de acesso (ASAAS_API_KEY)." : `Asaas: ${(detail || `erro ${res.status}`).slice(0, 180)}`);
+    // 4xx é recusa: nada foi feito. 5xx (e 408) não dizem se o pedido chegou a ser executado.
+    const uncertain = res.status >= 500 || res.status === 408;
+    throw new AsaasError(res.status === 401 ? "O Asaas recusou a chave de acesso (ASAAS_API_KEY)." : `Asaas: ${(detail || `erro ${res.status}`).slice(0, 180)}`, uncertain, res.status);
   }
+  if (!json) throw new AsaasError("O Asaas respondeu de forma ilegível.", true, res.status);
   return json as T;
 }
 
-export type AsaasPayment = { id: string; status?: string; invoiceUrl?: string; bankSlipUrl?: string; installment?: string; installmentNumber?: number; value?: number; dueDate?: string; externalReference?: string; paymentDate?: string; clientPaymentDate?: string };
+export type AsaasPayment = { id: string; customer?: string; deleted?: boolean; status?: string; invoiceUrl?: string; bankSlipUrl?: string; installment?: string; installmentNumber?: number; value?: number; dueDate?: string; externalReference?: string; paymentDate?: string; clientPaymentDate?: string };
 
 export const BILLING_TYPE: Record<string, "BOLETO" | "CREDIT_CARD" | "PIX"> = { BOLETO: "BOLETO", CARD: "CREDIT_CARD", PIX: "PIX" };
 
@@ -48,6 +66,10 @@ export const asaas = {
   createPayment: (p: { customer: string; billingType: string; value: number; dueDate: string; description: string; externalReference: string }) => call<AsaasPayment>("POST", "/payments", p),
   /** Parcelado: o Asaas cria uma cobrança por parcela e devolve a primeira, com o identificador do parcelamento. */
   createInstallments: (p: { customer: string; billingType: string; installmentCount: number; totalValue: number; dueDate: string; description: string; externalReference: string }) => call<AsaasPayment>("POST", "/payments", p),
+  getPayment: (id: string) => call<AsaasPayment>("GET", `/payments/${encodeURIComponent(id)}`),
+  /** A referência externa ajuda a achar, mas o Asaas não garante que seja única: quem chama confere o resultado. */
+  findPayments: (customer: string, externalReference: string) => call<{ data: AsaasPayment[] }>("GET", `/payments?customer=${encodeURIComponent(customer)}&externalReference=${encodeURIComponent(externalReference)}&limit=100`),
+  findCustomers: (externalReference: string) => call<{ data: { id: string; cpfCnpj?: string; deleted?: boolean }[] }>("GET", `/customers?externalReference=${encodeURIComponent(externalReference)}&limit=10`),
   installmentPayments: (installment: string) => call<{ data: AsaasPayment[] }>("GET", `/payments?installment=${encodeURIComponent(installment)}&limit=100`),
   updatePayment: (id: string, p: { billingType: string; value: number; dueDate: string; description: string }) => call<AsaasPayment>("PUT", `/payments/${encodeURIComponent(id)}`, p),
   deletePayment: (id: string) => call<{ deleted?: boolean }>("DELETE", `/payments/${encodeURIComponent(id)}`),
