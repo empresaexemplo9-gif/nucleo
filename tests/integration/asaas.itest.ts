@@ -60,7 +60,7 @@ let actions: typeof import("../../src/actions/clients");
 let hook: typeof import("../../src/app/api/public/asaas/route");
 let P: TestOrg;
 let A: TestOrg;
-const TOKEN = "token-de-webhook-apenas-para-testes";
+const TOKEN = "token-de-webhook-apenas-para-testes-0123456789";
 const asSuper = () => actAs(P.owner.id, P.org.id);
 const gen = (v: Record<string, string>) => actions.generateCharges(A.org.id, form({ firstDue: "2031-03-10", ...v }));
 const charges = (where: Record<string, unknown> = {}) => db.clientCharge.findMany({ where: { orgId: A.org.id, ...where }, orderBy: [{ method: "asc" }, { installment: "asc" }] });
@@ -181,7 +181,7 @@ test("edição, baixa manual e cancelamento de cobrança emitida também valem n
 test("aviso de pagamento: exige o token, dá baixa uma vez só, estorno reabre e exclusão solta o vínculo", async () => {
   const [b1] = await charges({ method: "BOLETO", kind: "SETUP" });
   const id = b1!.gatewayId!;
-  assert.equal((await notify("PAYMENT_RECEIVED", { id }, "token-errado-com-o-mesmo-tamanho-xxxxx")).status, 401);
+  assert.equal((await notify("PAYMENT_RECEIVED", { id }, "token-errado-com-o-mesmo-tamanho-xxxxxxxxxxxxx")).status, 401);
   assert.equal((await notify("PAYMENT_RECEIVED", { id }, "")).status, 401);
   assert.equal((await db.clientCharge.findUniqueOrThrow({ where: { id: b1!.id } })).status, "OPEN");
 

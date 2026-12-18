@@ -20,7 +20,7 @@ Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
 **Não testado / premissas**
 
-- **Nenhuma chamada foi feita ao Asaas de verdade** (sem chave e com os endereços do Asaas bloqueados nesta sessão). Campos e rotas foram conferidos em SDKs públicos gerados da especificação da API; dois pontos vêm só de conhecimento prévio e precisam de confirmação no primeiro teste real: o endereço do ambiente de testes (`https://api-sandbox.asaas.com/v3`; pode ser trocado por `ASAAS_API_URL`) e o nome do cabeçalho do token do aviso (`asaas-access-token`).
+- **Nenhuma cobrança foi criada no Asaas de verdade** (ainda não há chave). Conferido na documentação oficial e no ambiente de testes: endereço `https://api-sandbox.asaas.com/v3` (responde 401 sem chave), prefixos das chaves, cabeçalho `User-Agent` obrigatório, cabeçalho `asaas-access-token` nos avisos, token de 32 a 255 caracteres, resposta 200 esperada e fila pausada após 15 falhas. Campos e rotas conferidos em SDK gerado da especificação da API.
 - O Asaas pode exigir mais dados do cliente (telefone, endereço) para cartão; hoje enviamos nome, CPF/CNPJ e e-mail.
 - Juros, multa e desconto não são configurados; mensalidades não usam a assinatura recorrente do Asaas (são cobranças avulsas lançadas em lote).
 

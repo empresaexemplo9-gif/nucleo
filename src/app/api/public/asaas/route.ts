@@ -10,7 +10,7 @@ import { applyGatewayEvent } from "@/lib/client-gateway";
 export async function POST(req: Request) {
   const secret = process.env.ASAAS_WEBHOOK_TOKEN ?? "";
   const got = req.headers.get("asaas-access-token") ?? "";
-  if (secret.length < 16 || got.length !== secret.length || !timingSafeEqual(Buffer.from(got), Buffer.from(secret))) return new Response("Não autorizado", { status: 401 });
+  if (secret.length < 32 || got.length !== secret.length || !timingSafeEqual(Buffer.from(got), Buffer.from(secret))) return new Response("Não autorizado", { status: 401 });
   const body = (await req.json().catch(() => null)) as { event?: unknown; payment?: { id?: unknown } } | null;
   const event = typeof body?.event === "string" ? body.event : "";
   const payment = body?.payment;
