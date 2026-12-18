@@ -2,6 +2,38 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 18/12/2026 — Rodada 12: correções da auditoria (publicação, Asaas, curadoria, adoção)
+
+Base auditada: `main` em `9aa7ab1`. **Nada foi publicado**: trabalho feito em cópia isolada, com banco local descartável, dados fictícios e Asaas simulado. Detalhes de operação em `23-publicacao-e-banco.md`.
+
+- **Publicação:** o build não altera mais o banco (antes rodava `db push`, um ajuste de dados e uma promoção a superadmin). Estrutura e transições ficaram em `scripts/db-migrate.mjs` e `prisma/transicoes/`, com plano e confirmação.
+- **Isolamento:** em prévia ou com `NUCLEO_ISOLADO=1`, o agendador não roda (nem pelo disparo ao abrir uma página), e-mail/WhatsApp/Asaas não saem e o banco só abre se for o declarado para o ambiente.
+- **Asaas:** tentativa de emissão gravada antes da chamada; resultado incerto vai para "em verificação" e é conferido no Asaas antes de qualquer nova emissão; reconciliação inconclusiva bloqueia e pede revisão; parcela de cartão que não voltou na resposta não recebe identificador de outra; avisos repetidos e fora de ordem não revertem a situação; "confirmado" (pago) é separado de "recebido" (liquidado).
+- **Módulos:** curadoria dos 18 pacotes e 60 modelos aplicada (essenciais marcados, extras desmarcados, dependências visíveis); atualizar pacote só toca no que já está instalado; a Central só aceita pedido direto de módulo comum não instalado; prontuário, KYC e PLD ficam fora.
+- **Adoção:** o numerador conta só quem ainda tem acesso ativo; o histórico de uso continua inteiro.
+- **Dependências:** `npm audit fix` sem `--force` (typescript-eslint 8.72→8.76, cross-spawn 7.0.6→7.1.2). Os 4 avisos restantes vêm do Prisma 6 (`@prisma/config` → `effect`, `deepmerge-ts`), só usados pela linha de comando do Prisma; a correção exige Prisma 7 (versão principal) e **não foi feita**.
+
+**Resultados (banco `nucleo_auditoria` local):** `npm run check` passou (36 testes de unidade); `npm run test:integration` 54 de 54, nenhum ignorado; `npm run build` passou. Build repetido com banco inalcançável também passou, e o conteúdo do banco (dump completo, papéis e permissões) ficou idêntico antes e depois do build, num cenário em que o build antigo teria alterado 2 produtos e promovido 1 usuário.
+
+**Verificado no navegador (app compilado, modo isolado):**
+- Pacote "Serviços e assistência técnica": revisão mostra a base (Ordens de serviço, Equipamentos) e 4 extras desmarcados; instalou só os 2.
+- Piloto com dados fictícios: equipamento criado; OS criada e ligada a ele; reagendada (aparece na agenda do mês); situação "Em execução"; checklist 8 de 8; serviço, peças, valores (total calculado R$ 400,00), aceite e nota; situação "Concluída"; histórico de alterações na OS; a OS aparece na ficha do equipamento com valor, data e situação.
+- Ficha do cliente: selos "em verificação" e "revisar no Asaas", "paga · a liquidar", total recebido separado do "a liquidar"; baixa manual antiga conta como recebida.
+- Central do cliente: 57 módulos oferecidos, nenhum restrito e nenhum instalado; pedido enviado sem criar cobrança nem módulo.
+
+**Lacunas do piloto (não corrigidas, fora do escopo):**
+- O aceite é um campo de texto (nome e documento). Não há assinatura, nem data/hora própria do aceite, e nada impede concluir a OS sem aceite ou com o checklist incompleto.
+- Início e fim da execução não têm campos próprios; ficam só no histórico de alterações.
+- O histórico do equipamento é a lista de OS vinculadas; as mudanças de cada OS não aparecem na linha do tempo do equipamento.
+- Não testado no piloto: vínculo com contato/empresa, fotos, cancelamento, uso no celular.
+
+**Não testado / pendente:**
+- Asaas real (sem chave; por decisão, não ativado). Os fluxos foram exercitados só contra o simulador dos testes; no navegador os selos foram conferidos com situações gravadas direto no banco de teste.
+- Prévia autenticada na Vercel: **bloqueada**. As variáveis `CRM_DATABASE_URL*` valem para produção e prévia (mesmo banco) e os identificadores no provedor não foram comparados.
+- Situação das transições 101 e 102 no banco de produção (sem acesso).
+
+**Banco (aditivo, ainda NÃO aplicado em produção):** em `ClientCharge`, colunas opcionais `gatewayAttemptAt`, `gatewayAttemptKey`, `gatewayInstallmentId`, `gatewayReview`, `gatewayEventAt`, `settledAt`; tabela nova `GatewayEvent`. Nenhum ajuste de dados.
+
 ## 18/12/2026 — Rodada 11: gateway de pagamento (Asaas) nas cobranças dos clientes
 
 **Implementado**
