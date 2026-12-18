@@ -27,9 +27,11 @@ export type OrgUsage = {
   createdAt: Date;
   /** Usuários com acesso ativo (a base da adoção) */
   seats: number;
+  /** Dos usuários que AINDA têm acesso, quantos usaram nos últimos 7 dias (o numerador da adoção) */
   active7: number;
+  /** Histórico: quem usou nos últimos 30 dias, inclusive quem já perdeu o acesso */
   active30: number;
-  /** Usuários ativos em cada uma das últimas 4 semanas, da mais antiga à atual */
+  /** Histórico: quem usou em cada uma das últimas 4 semanas (da mais antiga à atual), inclusive quem já perdeu o acesso */
   weeks: number[];
   lastAt: Date | null;
   deals7: number;
@@ -45,7 +47,7 @@ export async function platformUsage(): Promise<OrgUsage[]> {
   const since7 = new Date(now.getTime() - 7 * 86_400_000);
   const [orgs, seats, usage, deals, messages] = await Promise.all([
     db.organization.findMany({ select: { id: true, name: true, timezone: true, createdAt: true }, orderBy: { name: "asc" } }),
-    db.membership.groupBy({ by: ["orgId"], where: { active: true }, _count: { _all: true } }),
+    db.membership.findMany({ where: { active: true }, select: { orgId: true, userId: true } }),
     db.usageDay.findMany({ where: { lastAt: { gte: since30 } }, select: { orgId: true, userId: true, day: true, lastAt: true } }),
     db.deal.groupBy({ by: ["orgId"], where: { createdAt: { gte: since7 } }, _count: { _all: true } }),
     db.whatsappMessage.groupBy({ by: ["orgId"], where: { direction: "OUT", createdAt: { gte: since7 } }, _count: { _all: true } }),
@@ -57,22 +59,25 @@ export async function platformUsage(): Promise<OrgUsage[]> {
     const users = (fromDaysAgo: number, toDaysAgo: number) => {
       const from = dayKeyOffset(now, o.timezone, -fromDaysAgo);
       const to = dayKeyOffset(now, o.timezone, -toDaysAgo);
-      return new Set(rows.filter((r) => r.day >= from && r.day <= to).map((r) => r.userId)).size;
+      return new Set(rows.filter((r) => r.day >= from && r.day <= to).map((r) => r.userId));
     };
-    const s = count(seats, o.id);
-    const active7 = users(6, 0);
+    // A adoção compara grandezas iguais: só entra no numerador quem está na base (acesso ativo hoje).
+    // Quem usou e foi desativado continua no histórico (semanas, 30 dias), mas não infla a adoção.
+    const access = new Set(seats.filter((m) => m.orgId === o.id).map((m) => m.userId));
+    const s = access.size;
+    const active7 = [...users(6, 0)].filter((id) => access.has(id)).length;
     return {
       id: o.id,
       name: o.name,
       createdAt: o.createdAt,
       seats: s,
       active7,
-      active30: users(29, 0),
-      weeks: [users(27, 21), users(20, 14), users(13, 7), active7],
+      active30: users(29, 0).size,
+      weeks: [users(27, 21).size, users(20, 14).size, users(13, 7).size, users(6, 0).size],
       lastAt: rows.reduce<Date | null>((m, r) => (!m || r.lastAt > m ? r.lastAt : m), null),
       deals7: count(deals, o.id),
       messages7: count(messages, o.id),
-      adoption: s ? Math.min(100, Math.round((active7 / s) * 100)) : null,
+      adoption: s ? Math.round((active7 / s) * 100) : null,
     };
   });
 }

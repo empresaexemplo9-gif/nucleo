@@ -44,8 +44,30 @@ test("adoção: ativos nos últimos 7 dias sobre usuários com acesso, por empre
   assert.equal(a.deals7, 1, "o negócio criado para o teste entra na contagem da semana");
 });
 
-test("usuário desativado sai da base da adoção", async () => {
+test("quem usou e foi desativado nos últimos 7 dias sai do numerador e da base, mas fica no histórico", async () => {
+  // o vendedor usou ontem e hoje foi desativado
+  await db.usageDay.create({ data: { orgId: A.org.id, userId: A.seller.id, day: dayAgo(1), lastAt: new Date(Date.now() - 86_400_000) } });
+  let a = (await usage.platformUsage()).find((o) => o.id === A.org.id)!;
+  assert.deepEqual([a.seats, a.active7, a.adoption], [2, 2, 100]);
   await db.membership.update({ where: { id: A.sellerMembership.id }, data: { active: false } });
-  const a = (await usage.platformUsage()).find((o) => o.id === A.org.id)!;
+  a = (await usage.platformUsage()).find((o) => o.id === A.org.id)!;
   assert.deepEqual([a.seats, a.active7, a.adoption], [1, 1, 100]);
+  // o histórico continua inteiro: os dois usaram nesta semana e nos 30 dias, e nenhum registro foi apagado
+  assert.deepEqual([a.weeks[3], a.active30], [2, 2]);
+  assert.equal(await db.usageDay.count({ where: { orgId: A.org.id, userId: A.seller.id } }), 2);
+
+  // só o desativado usou: a adoção é 0%, não 100% (antes o numerador contava quem já não tinha acesso)
+  await db.usageDay.deleteMany({ where: { orgId: A.org.id, userId: A.owner.id } });
+  a = (await usage.platformUsage()).find((o) => o.id === A.org.id)!;
+  assert.deepEqual([a.seats, a.active7, a.adoption, a.weeks[3]], [1, 0, 0, 1]);
+
+  // reativado, volta a contar com o uso que já tinha
+  await db.membership.update({ where: { id: A.sellerMembership.id }, data: { active: true } });
+  a = (await usage.platformUsage()).find((o) => o.id === A.org.id)!;
+  assert.deepEqual([a.seats, a.active7, a.adoption], [2, 1, 50]);
+});
+
+test("o uso de uma empresa não entra na conta de outra", async () => {
+  const b = (await usage.platformUsage()).find((o) => o.id === B.org.id)!;
+  assert.deepEqual([b.seats, b.active7, b.active30, b.weeks], [2, 0, 0, [0, 0, 0, 0]]);
 });
