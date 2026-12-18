@@ -1,4 +1,5 @@
 import "server-only";
+import { isolated } from "./isolation";
 
 /**
  * Envio de e-mails transacionais (redefinição de senha) pela API do Resend, sem dependências.
@@ -6,7 +7,8 @@ import "server-only";
  * Sem as duas variáveis, o envio fica desligado e o sistema usa o link gerado pela administração.
  */
 export function emailEnabled() {
-  return !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM;
+  // em ambiente isolado nenhum e-mail sai: o sistema cai no link gerado pela administração
+  return !isolated() && !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

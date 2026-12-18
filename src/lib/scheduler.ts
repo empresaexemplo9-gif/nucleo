@@ -8,6 +8,7 @@ import { baseUrl, executeRule, fmtDate, ORG_SELECT, recordVars, type Target } fr
 import { TRIGGERS, type AutomationConfig, type AutomationTrigger } from "./automation-defs";
 import { dispatchDue } from "./whatsapp/service";
 import { dayKeyOffset, zoned } from "./zoned";
+import { isolated } from "./isolation";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -148,6 +149,8 @@ export async function runScheduled(orgId: string, now = new Date()) {
 
 /** Execução completa do agendador (cron): todas as empresas com regras agendadas + fila de envio. */
 export async function runAll() {
+  // ambiente isolado (prévia, homologação): nenhuma automação, fila ou limpeza roda
+  if (isolated()) return { orgs: 0, fired: 0, skipped: "ambiente isolado" as const };
   const orgs = await db.automation.findMany({ where: { active: true, trigger: { in: SCHEDULED } }, distinct: ["orgId"], select: { orgId: true } });
   let fired = 0;
   for (const { orgId } of orgs) fired += await runScheduled(orgId);
@@ -165,6 +168,7 @@ export async function runAll() {
  * No máximo uma vez a cada 5 minutos por empresa.
  */
 export async function tick(orgId: string) {
+  if (isolated()) return;
   try {
     const now = new Date();
     const claim = await db.organization.updateMany({

@@ -1,4 +1,5 @@
 import "server-only";
+import { assertOutbound } from "../isolation";
 
 /** Cliente mínimo da WhatsApp Cloud API (API oficial da Meta). */
 const GRAPH = () => (process.env.WHATSAPP_GRAPH_URL || "https://graph.facebook.com/v23.0").replace(/\/$/, "");
@@ -14,6 +15,7 @@ export const OUTSIDE_WINDOW = 131047;
 const TEMPLATE_MISSING = 132001;
 
 async function call(path: string, token: string, init?: RequestInit) {
+  assertOutbound("WhatsApp", GRAPH());
   const res = await fetch(`${GRAPH()}/${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },

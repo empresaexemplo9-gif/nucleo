@@ -90,7 +90,8 @@ Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · Prisma 
    - `CRON_SECRET` — protege o agendador de lembretes e follow-ups (`openssl rand -hex 32`)
    - `ANTHROPIC_API_KEY` — só se for oferecer o chatbot com IA (opcional)
    - `RESEND_API_KEY` e `EMAIL_FROM` — envio do e-mail de "Esqueci minha senha" pelo [Resend](https://resend.com) (opcional; sem elas, um administrador gera o link em *Usuários → Redefinir senha*)
-4. Faça o deploy. O build executa `prisma db push`, criando as tabelas automaticamente.
+4. Aplique a estrutura do banco **antes** do deploy, de uma máquina com acesso ao banco: `npm run db:plano` mostra o que muda e `npm run db:aplicar -- --confirmar=<banco@servidor>` aplica (ver `docs/crm/23-publicacao-e-banco.md`). O build não toca no banco.
+5. Faça o deploy.
 5. Acesse `/register` e crie a primeira empresa — funil, etapas e motivos de perda já vêm configurados.
 
 > Usando outro Postgres (Supabase, RDS…)? Defina `DATABASE_URL` e `DATABASE_URL_UNPOOLED` (pode ser a mesma URL).
@@ -109,7 +110,8 @@ Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · Prisma 
 ```bash
 cp .env.example .env      # ajuste DATABASE_URL e AUTH_SECRET
 npm install
-npm run db:push           # cria as tabelas
+npm run db:plano          # mostra o destino e o SQL (não altera nada)
+npm run db:aplicar -- --confirmar=<banco@servidor>   # cria/atualiza as tabelas
 npm run db:seed           # (opcional) dados de demonstração
 npm run dev
 ```

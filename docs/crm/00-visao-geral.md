@@ -24,7 +24,7 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 - **Branch único:** `main`. Não criar branches nem PRs. Cada envio para `main` publica em produção (decisão do responsável pelo projeto em 13/12/2026).
 - **Antes de enviar:** `npm run check` (tipos, lint e testes), `npm run test:integration` (com banco local) e `npm run build`.
 - **Next.js 16:** ler `AGENTS.md`; a versão tem mudanças em relação às anteriores.
-- **Banco:** a estrutura é sincronizada no build por `prisma db push`. Só fazer mudanças aditivas (colunas opcionais, tabelas novas) até existir histórico de migrações (ver ADR-002).
+- **Banco:** o build **não** altera o banco. A estrutura é aplicada num passo separado e conferido (`npm run db:plano` / `npm run db:aplicar`, ver `23-publicacao-e-banco.md`), sempre antes de publicar o código que depende dela. Só fazer mudanças aditivas (colunas opcionais, tabelas novas).
 - **Nunca** usar `--accept-data-loss`, apagar dados, expor credenciais ou testar com dados reais de clientes.
 - **Idioma:** interface, comentários e documentação em português do Brasil.
 
@@ -33,7 +33,7 @@ A pesquisa (`02-pesquisa-de-mercado.md`) mostrou um espaço vazio: **nenhum conc
 | Decisão | Onde está registrada |
 |---|---|
 | Manter o monólito modular em Next.js | `adr/001-monolito-modular.md` |
-| Migrações versionadas no lugar de `db push` | `adr/002-migracoes-versionadas.md` (aprovada, não implementada) |
+| Migrações versionadas no lugar de `db push` | `adr/002-migracoes-versionadas.md` (primeiro passo feito: build sem banco; histórico versionado pendente) |
 | IA assistiva embutida no plano; agentes com teto de gasto | `adr/003-ia-custo-previsivel.md` |
 | WhatsApp só pela API oficial da Meta | `adr/004-whatsapp-oficial.md` |
 | Conexão do WhatsApp pelo cadastro incorporado, disponível para todas as empresas, com um app e um webhook da plataforma | `20-progresso.md`, rodada 8 |

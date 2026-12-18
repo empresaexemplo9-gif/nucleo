@@ -1,4 +1,5 @@
 import "server-only";
+import { assertOutbound } from "../isolation";
 
 /**
  * Cadastro incorporado da Meta (Embedded Signup): o cliente conecta o próprio WhatsApp Business ao app da
@@ -17,6 +18,7 @@ export function signupConfig() {
 
 type Json = Record<string, unknown> | null;
 async function get(path: string, params: Record<string, string>): Promise<{ ok: boolean; status: number; json: Json }> {
+  assertOutbound("Meta", GRAPH());
   const res = await fetch(`${GRAPH()}/${path}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15_000) });
   return { ok: res.ok, status: res.status, json: (await res.json().catch(() => null)) as Json };
 }
@@ -76,6 +78,7 @@ export async function numbersOfToken(token: string) {
 /** Inscreve o app na conta do cliente: sem isso, a Meta não entrega as mensagens recebidas ao webhook. */
 export async function subscribeApp(wabaId: string, token: string) {
   try {
+    assertOutbound("Meta", GRAPH());
     const res = await fetch(`${GRAPH()}/${wabaId}/subscribed_apps`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
     const json = (await res.json().catch(() => null)) as Json;
     return res.ok ? { ok: true as const } : { ok: false as const, error: errorOf(json, res.status) };

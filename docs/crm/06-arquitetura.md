@@ -19,7 +19,7 @@ Navegador ──► Next.js 16 na Vercel (região gru1)
 - **Sessão:** JWT em cookie por 30 dias; cai quando a senha muda.
 - **Processamento em segundo plano:** um agendador diário da Vercel e uma chamada oportunista enquanto alguém usa o sistema. Não há fila.
 - **Arquivos:** gravados como bytes no Postgres.
-- **Estrutura do banco:** `prisma db push` a cada build, sem histórico de migrações.
+- **Estrutura do banco:** aplicada fora do build, por `scripts/db-migrate.mjs` (plano + aplicação confirmada); transições de dados em `prisma/transicoes/`. Ver `23-publicacao-e-banco.md`.
 
 ## Problemas estruturais, por ordem de risco
 
