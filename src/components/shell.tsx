@@ -15,7 +15,7 @@ import { NotificationBell } from "./notification-bell";
 import { QuickCreateProvider, useQuickCreate } from "./quick-create";
 import { logout, setTheme, switchOrg } from "@/actions/auth";
 
-export function AppShell({ children, orgs, overdue, whatsapp, dark, fixedMode }: { children: React.ReactNode; orgs: { id: string; name: string }[]; overdue: number; whatsapp: number | null; dark: boolean; fixedMode?: "light" | "dark" | null }) {
+export function AppShell({ children, orgs, overdue, whatsapp, central, dark, fixedMode }: { children: React.ReactNode; orgs: { id: string; name: string }[]; overdue: number; whatsapp: number | null; central: { client: number; platform: number }; dark: boolean; fixedMode?: "light" | "dark" | null }) {
   const [mobile, setMobile] = useState(false);
   // Tema pronto fixa o modo: alinha a classe do documento e devolve a preferência do usuário ao sair.
   useEffect(() => {
@@ -51,7 +51,7 @@ export function AppShell({ children, orgs, overdue, whatsapp, dark, fixedMode }:
             mobile ? "translate-x-0 bg-[var(--menu-bg)] shadow-pop" : "-translate-x-full",
           )}
         >
-          <Sidebar orgs={orgs} overdue={overdue} whatsapp={whatsapp} onClose={() => setMobile(false)} />
+          <Sidebar orgs={orgs} overdue={overdue} whatsapp={whatsapp} central={central} onClose={() => setMobile(false)} />
         </aside>
         {mobile && <div className="fixed inset-0 z-30 bg-[color-mix(in_oklab,var(--bg)_60%,transparent)] backdrop-blur-sm lg:hidden" onClick={() => setMobile(false)} />}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -97,8 +97,8 @@ function AppFooter() {
 
 type NavItem = { href: string; label: string; badge?: number; dot?: string; feature?: CrmFeature; moduleId?: string; hidden?: boolean };
 
-function Sidebar({ orgs, overdue, whatsapp, onClose }: { orgs: { id: string; name: string }[]; overdue: number; whatsapp: number | null; onClose: () => void }) {
-  const { org, labels, settings, can, user, role, modules, superadmin } = useOrg();
+function Sidebar({ orgs, overdue, whatsapp, central, onClose }: { orgs: { id: string; name: string }[]; overdue: number; whatsapp: number | null; central: { client: number; platform: number }; onClose: () => void }) {
+  const { org, labels, settings, can, user, role, modules, superadmin, visiting } = useOrg();
   const pathname = usePathname();
   const quick = useQuickCreate();
   const [switcher, setSwitcher] = useState(false);
@@ -145,6 +145,14 @@ function Sidebar({ orgs, overdue, whatsapp, onClose }: { orgs: { id: string; nam
     {
       title: "Análise",
       items: [f("reports", { href: "/reports", label: "Relatórios" }), can("MANAGER") && { href: "/settings", label: "Configurações" }],
+    },
+    {
+      title: "DRAP",
+      items: [
+        // a DRAP enxerga todos os clientes; cada cliente enxerga só o próprio canal com a DRAP
+        superadmin && { href: "/clients", label: "Clientes", badge: central.platform },
+        can("ADMIN") && (!superadmin || visiting) && { href: "/central", label: "Central do cliente", badge: central.client },
+      ],
     },
   ];
   const isActive = (href: string) =>

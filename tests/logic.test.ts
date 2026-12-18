@@ -9,6 +9,7 @@ import { isOptOut } from "../src/lib/whatsapp/opt-out";
 import { contactKeys, groupByKeys } from "../src/lib/contact-keys";
 import { MODULE_TEMPLATES } from "../src/lib/module-templates";
 import { parseCsv, toCsv } from "../src/lib/csv";
+import { chargeState, monthlyDueDates, splitInstallments } from "../src/lib/client-billing";
 import { dayStartUtc, localToUtc, monthOf, monthStartUtc, utcToLocal } from "../src/lib/zoned";
 
 const SP = "America/Sao_Paulo";
@@ -145,4 +146,31 @@ test("duplicados: agrupa por qualquer chave em comum, inclusive em cadeia", () =
   const groups = groupByKeys(items, contactKeys);
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0]!.map((i) => i.id).sort(), ["a", "b", "c", "d"]);
+});
+
+test("cobrança de clientes: as parcelas somam exatamente o total, com a diferença de centavos na última", () => {
+  assert.deepEqual(splitInstallments(100, 3), [33.33, 33.33, 33.34]);
+  assert.deepEqual(splitInstallments(1200, 12), Array(12).fill(100));
+  assert.deepEqual(splitInstallments(0.05, 2), [0.02, 0.03]);
+  assert.deepEqual(splitInstallments(999.99, 1), [999.99]);
+  for (const [total, n] of [[1999.9, 7], [3500, 24], [10.01, 12], [123456.78, 11]] as const) {
+    const parts = splitInstallments(total, n);
+    assert.equal(parts.length, n);
+    assert.equal(Math.round(parts.reduce((s, v) => s + v, 0) * 100), Math.round(total * 100), `${total} em ${n}x`);
+  }
+});
+
+test("cobrança de clientes: vencimentos mensais mantêm o dia e respeitam meses curtos e virada de ano", () => {
+  assert.deepEqual(monthlyDueDates("2026-11-10", 4), ["2026-11-10", "2026-12-10", "2027-01-10", "2027-02-10"]);
+  assert.deepEqual(monthlyDueDates("2027-01-31", 4), ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
+  assert.deepEqual(monthlyDueDates("2028-01-30", 2), ["2028-01-30", "2028-02-29"]); // bissexto
+  assert.deepEqual(monthlyDueDates("31/01/2027", 3), []);
+});
+
+test("cobrança de clientes: em aberto só vira atraso no dia seguinte ao vencimento", () => {
+  const c = (status: string) => ({ status, dueAt: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(chargeState(c("OPEN"), "2026-12-10"), "OPEN");
+  assert.equal(chargeState(c("OPEN"), "2026-12-11"), "OVERDUE");
+  assert.equal(chargeState(c("PAID"), "2027-01-01"), "PAID");
+  assert.equal(chargeState(c("CANCELED"), "2027-01-01"), "CANCELED");
 });

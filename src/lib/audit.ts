@@ -10,13 +10,16 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   ERASE: "Apagou dados pessoais",
   MERGE: "Mesclou duplicados",
   WHATSAPP_CONNECT: "Conectou o WhatsApp",
+  CLIENT_CREATE: "Cadastrou cliente",
+  CLIENT_STATUS: "Alterou acesso do cliente",
+  CLIENT_CHARGE: "Alterou cobrança",
   EXPORT: "Exportou",
   MEMBER_UPDATE: "Alterou acesso",
   MEMBER_ADD: "Adicionou usuário",
   PASSWORD_RESET_LINK: "Gerou link de senha",
   SUPERADMIN: "Alterou superadmin",
 };
-export const AUDIT_ENTITIES: Record<string, string> = { DEAL: "Negócio", CONTACT: "Contato", COMPANY: "Empresa", RECORD: "Registro", MEMBER: "Usuário", EXPORT: "Exportação", WHATSAPP: "WhatsApp" };
+export const AUDIT_ENTITIES: Record<string, string> = { DEAL: "Negócio", CONTACT: "Contato", COMPANY: "Empresa", RECORD: "Registro", MEMBER: "Usuário", EXPORT: "Exportação", WHATSAPP: "WhatsApp", CLIENT: "Cliente" };
 
 type Actor = { org: { id: string }; user: { id: string; name: string } };
 

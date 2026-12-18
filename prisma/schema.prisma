@@ -111,6 +111,9 @@ model Organization {
   auditLogs         AuditLog[]
   trashItems        TrashItem[]
   usageDays         UsageDay[]
+  clientAccount     ClientAccount?
+  clientCharges     ClientCharge[]
+  clientRequests    ClientRequest[]
 }
 
 model User {
@@ -1051,4 +1054,98 @@ model UsageDay {
 
   @@unique([orgId, userId, day])
   @@index([orgId, day])
+}
+
+/// Conta do cliente na plataforma: a relação comercial entre a DRAP e a empresa cliente.
+/// Empresa sem esta linha é tratada como ativa (empresas anteriores a este recurso continuam como estavam).
+model ClientAccount {
+  id               String       @id @default(cuid())
+  orgId            String       @unique
+  /// PENDING (aguardando contrato/liberação), ACTIVE ou SUSPENDED. Só ACTIVE entra no sistema.
+  status           String       @default("ACTIVE")
+  /// Contrato assinado que originou o cliente (fica na empresa da DRAP)
+  contractId       String?
+  contractLabel    String?
+  contractSignedAt DateTime?
+  plan             String?
+  /// Valor de implantação e mensalidade combinados (referência; as cobranças ficam em ClientCharge)
+  setupValue       Decimal      @default(0) @db.Decimal(14, 2)
+  monthlyValue     Decimal      @default(0) @db.Decimal(14, 2)
+  /// Observações internas da DRAP (o cliente não vê)
+  notes            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+/// Cobrança ou parcela de um cliente da plataforma. O controle é manual: a DRAP lança, edita e dá baixa.
+model ClientCharge {
+  id           String       @id @default(cuid())
+  orgId        String
+  /// SETUP (implantação), MONTHLY (mensalidade), UPGRADE (módulo novo) ou OTHER
+  kind         String       @default("OTHER")
+  description  String
+  /// BOLETO, CARD ou PIX
+  method       String       @default("BOLETO")
+  /// Parcela N de M (1 de 1 para cobrança única)
+  installment  Int          @default(1)
+  installments Int          @default(1)
+  amount       Decimal      @db.Decimal(14, 2)
+  dueAt        DateTime
+  paidAt       DateTime?
+  /// OPEN, PAID ou CANCELED ("em atraso" é OPEN com vencimento passado)
+  status       String       @default("OPEN")
+  /// Link do boleto, do Pix ou do checkout do cartão, para o cliente pagar
+  paymentUrl   String?
+  /// Parcelas geradas juntas compartilham o grupo
+  groupId      String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, dueAt])
+  @@index([status, dueAt])
+}
+
+/// Solicitação ou conversa de um cliente com a DRAP: mensagem, reunião, suporte, upgrade ou módulo personalizado.
+model ClientRequest {
+  id             String                 @id @default(cuid())
+  orgId          String
+  /// MESSAGE, MEETING, SUPPORT, UPGRADE ou CUSTOM
+  type           String
+  subject        String
+  /// OPEN (aguardando a DRAP), ANSWERED (aguardando o cliente), SCHEDULED, DONE ou CANCELED
+  status         String                 @default("OPEN")
+  /// Reunião: horário sugerido pelo cliente e horário confirmado pela DRAP
+  preferredAt    DateTime?
+  scheduledAt    DateTime?
+  /// Upgrade: modelo de módulo pedido
+  moduleKey      String?
+  createdById    String?
+  createdByName  String?
+  /// Há mensagem que o outro lado ainda não leu
+  unreadPlatform Boolean                @default(true)
+  unreadClient   Boolean                @default(false)
+  lastMessageAt  DateTime               @default(now())
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  org            Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  messages       ClientRequestMessage[]
+
+  @@index([orgId, lastMessageAt])
+  @@index([unreadPlatform, lastMessageAt])
+}
+
+model ClientRequestMessage {
+  id           String        @id @default(cuid())
+  requestId    String
+  /// true = escrita pela DRAP; false = pelo cliente
+  fromPlatform Boolean
+  authorId     String?
+  authorName   String
+  body         String
+  createdAt    DateTime      @default(now())
+  request      ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
 }

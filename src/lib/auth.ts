@@ -39,7 +39,7 @@ export const getContext = cache(async () => {
   if (!s) return null;
   const membership = await db.membership.findUnique({
     where: { userId_orgId: { userId: s.uid, orgId: s.oid } },
-    include: { user: true, org: true },
+    include: { user: true, org: { include: { clientAccount: { select: { status: true } } } } },
   });
   let user = membership?.active ? membership.user : null;
   let org = membership?.active ? membership.org : null;
@@ -51,7 +51,7 @@ export const getContext = cache(async () => {
   const superadmin = isSuperadminUser(sa);
   if (superadmin && sa) {
     user = sa;
-    org = org ?? (await db.organization.findUnique({ where: { id: s.oid } }));
+    org = org ?? (await db.organization.findUnique({ where: { id: s.oid }, include: { clientAccount: { select: { status: true } } } }));
     role = "OWNER";
   }
   if (!user || !org || !role) return null;
@@ -60,6 +60,11 @@ export const getContext = cache(async () => {
     org,
     role,
     superadmin,
+    /**
+     * Acesso do cliente ainda não liberado ou suspenso pela DRAP (contrato pendente ou inadimplência).
+     * Empresa sem conta de cliente registrada é ativa. O superadmin nunca é bloqueado.
+     */
+    blocked: !superadmin && !!org.clientAccount && org.clientAccount.status !== "ACTIVE" ? (org.clientAccount.status as "PENDING" | "SUSPENDED") : null,
     /** Superadmin dentro de uma empresa da qual não é membro (implantação/demonstração). */
     visiting: superadmin && !membership?.active,
     labels: resolveLabels(org.labels),
@@ -72,7 +77,15 @@ export type Ctx = NonNullable<Awaited<ReturnType<typeof getContext>>>;
 export async function requireContext(): Promise<Ctx> {
   const ctx = await getContext();
   if (!ctx) redirect("/api/logout");
+  // cliente sem acesso liberado não abre nenhuma tela nem executa nenhuma ação
+  if (ctx.blocked) redirect("/acesso");
   return ctx;
+}
+
+/** Para rotas de API: o contexto, ou null quando não há sessão ou o acesso do cliente não está liberado. */
+export async function apiContext() {
+  const ctx = await getContext();
+  return ctx && !ctx.blocked ? ctx : null;
 }
 
 export function hasRole(ctx: Ctx, min: Role) {

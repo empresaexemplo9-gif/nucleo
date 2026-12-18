@@ -1,11 +1,11 @@
-import { getContext } from "@/lib/auth";
+import { apiContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { buildContractPdf } from "@/lib/contract-pdf";
 
 export const maxDuration = 60;
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await getContext();
+  const ctx = await apiContext();
   if (!ctx) return new Response("Não autorizado", { status: 401 });
   const c = await db.contract.findFirst({ where: { id: (await params).id, orgId: ctx.org.id }, select: { id: true } });
   if (!c) return new Response("Não encontrado", { status: 404 });

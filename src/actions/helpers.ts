@@ -3,6 +3,8 @@ import type { ActionResult } from "@/components/use-action";
 import { localToUtc } from "@/lib/zoned";
 
 export function fail(error: unknown): ActionResult {
+  // redirecionamentos do Next (sessão expirada, acesso suspenso) precisam seguir adiante, não virar mensagem de erro
+  if (error && typeof error === "object" && "digest" in error && String((error as { digest: unknown }).digest).startsWith("NEXT_REDIRECT")) throw error;
   const msg = error instanceof Error ? error.message : String(error);
   return { ok: false, error: msg.length > 200 ? "Não foi possível concluir a ação." : msg };
 }

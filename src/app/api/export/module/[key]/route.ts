@@ -1,5 +1,5 @@
 import { audit } from "@/lib/audit";
-import { getContext } from "@/lib/auth";
+import { apiContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toCsv } from "@/lib/csv";
 import { getModuleByKey, recordCode, recordScope } from "@/lib/modules";
@@ -7,7 +7,7 @@ import { resolveRefs } from "@/lib/module-data";
 
 /** Exporta os registros de um módulo de controle interno em CSV. */
 export async function GET(_: Request, { params }: { params: Promise<{ key: string }> }) {
-  const ctx = await getContext();
+  const ctx = await apiContext();
   if (!ctx) return new Response("Não autorizado", { status: 401 });
   const mod = await getModuleByKey(ctx, (await params).key);
   if (!mod) return new Response("Módulo não encontrado", { status: 404 });

@@ -1,10 +1,10 @@
-import { getContext, ownerScope } from "@/lib/auth";
+import { apiContext, ownerScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recordScope, visibleModules } from "@/lib/modules";
 
 /** Busca rápida usada nos seletores e na busca global (Ctrl+K). */
 export async function GET(req: Request) {
-  const ctx = await getContext();
+  const ctx = await apiContext();
   if (!ctx) return Response.json([], { status: 401 });
   const url = new URL(req.url);
   const q = url.searchParams.get("q")?.trim() ?? "";

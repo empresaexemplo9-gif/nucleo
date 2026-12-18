@@ -2,6 +2,32 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 18/12/2026 — Rodada 10: clientes da plataforma (contrato, cobrança e central do cliente)
+
+**Implementado**
+
+- **Clientes** (`/clients`, só superadmin/DRAP): lista de todas as empresas com situação do acesso, mensalidade, valores a receber e em atraso e solicitações sem resposta; fila de **contratos assinados aguardando cadastro** (contratos `SIGNED` da empresa em que o superadmin está), com "Criar acesso do cliente" já preenchido com os dados do contrato.
+- **Cadastro do cliente**: cria empresa, responsável (OWNER), configuração padrão e conta de cliente; devolve link de primeiro acesso (definição de senha). Um contrato só gera um cliente.
+- **Ficha do cliente** (`/clients/[id]`): valores (implantação, mensalidade, plano), **parcelamento no boleto (até 24x), no cartão (até 12x) e Pix (até 12x)**, mensalidades em lote (até 36), edição de cada parcela (valor, vencimento, forma, link de pagamento), baixa, reabertura, cancelamento e exclusão (paga não se exclui).
+- **Controle de acesso**: conta `PENDING` ou `SUSPENDED` bloqueia toda a equipe do cliente (páginas → `/acesso`; APIs → 401; ações recusadas). Empresas sem conta de cliente (as que já existiam) continuam liberadas. O superadmin não é barrado e não consegue suspender a empresa em que está.
+- **Central do cliente** (`/central`, administradores da empresa): mensagem para a DRAP, pedido de reunião com horário sugerido, suporte, upgrade de módulo (só os do catálogo ainda não instalados) e módulo personalizado; conversa com respostas; aba Financeiro somente leitura com as próprias cobranças e link de pagamento.
+- **Lado DRAP das solicitações**: resposta, confirmação de horário da reunião (no fuso do cliente), mudança de situação; selos de não lidas no menu dos dois lados.
+- `fail()` das ações deixa passar os redirecionamentos do Next (sessão expirada/acesso suspenso levam à tela certa em vez de mostrar erro).
+
+**Testado**
+
+- Unitários (24 passam): divisão de parcelas soma exatamente o total, vencimentos mensais (meses curtos, bissexto, virada de ano), situação em atraso.
+- Integração (37 passam; 7 novos em `clientes.itest.ts`): só superadmin cadastra/lança/altera; limites por forma de pagamento; link de pagamento só https; baixa/reabertura/exclusão; conversa completa; outra empresa e vendedor não alcançam; bloqueio de pendente/suspenso e reativação; cadastro com link de acesso.
+- Navegador (build de produção local, 1440px e 390px): cadastro a partir de contrato assinado, parcelas 3x boleto e 7x cartão, baixa, edição, primeiro acesso do cliente pelo link, 4 tipos de solicitação, resposta e agendamento pela DRAP, selos, cliente sem acesso a `/clients`, suspensão → `/acesso` e API 401, reativação, vendedor redirecionado. Varredura `test:smoke`: 229 rotas, 0 problemas.
+
+**Não testado / limites conhecidos**
+
+- **Não há emissão de boleto nem cobrança no cartão**: o sistema controla parcelas, vencimentos e baixas; o boleto/link vem de fora (campo "link de pagamento") e a baixa é manual. Integração com gateway (Asaas, Pagar.me etc.) depende de escolha e credenciais.
+- Sem aviso por e-mail/WhatsApp de nova solicitação ou resposta (só o selo no menu); sem lembrete automático de vencimento.
+- Reunião confirmada não cria evento na agenda/atividades automaticamente.
+- Upgrade aprovado não instala o módulo sozinho: a DRAP instala pela implantação.
+- Não validado em produção com dados reais além da publicação.
+
 ## 13/12/2026 — Rodada 9: WhatsApp Flows com endpoint
 
 | Mudança | Como foi verificado |

@@ -1,8 +1,8 @@
-import { getContext } from "@/lib/auth";
+import { apiContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 
 export async function GET() {
-  const ctx = await getContext();
+  const ctx = await apiContext();
   if (!ctx) return Response.json({ unread: 0, items: [] }, { status: 401 });
   const where = { userId: ctx.user.id, orgId: ctx.org.id };
   const [unread, items] = await Promise.all([

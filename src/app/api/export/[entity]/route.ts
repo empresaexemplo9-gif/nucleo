@@ -1,11 +1,11 @@
-import { getContext, ownerScope } from "@/lib/auth";
+import { apiContext, ownerScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { toCsv } from "@/lib/csv";
 import { audit } from "@/lib/audit";
 
 /** Exporta contatos, empresas ou negócios em CSV. */
 export async function GET(_: Request, { params }: { params: Promise<{ entity: string }> }) {
-  const ctx = await getContext();
+  const ctx = await apiContext();
   if (!ctx) return new Response("Não autorizado", { status: 401 });
   const { entity } = await params;
   const orgId = ctx.org.id;

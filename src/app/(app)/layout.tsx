@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { after } from "next/server";
 import { tick } from "@/lib/scheduler";
 import type { Metadata } from "next";
-import { getContext, ownerScope, requireContext } from "@/lib/auth";
+import { getContext, hasRole, ownerScope, requireContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { setTimeZone } from "@/lib/format";
 import { brandStyle } from "@/lib/brand-style";
@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const orgId = ctx.org.id;
   setTimeZone(ctx.org.timezone);
   const { css: brandCss, fontsHref, mode: fixedMode } = brandStyle(ctx.org.primaryColor, ctx.org.accentColor, ctx.settings.brand);
-  const [members, tags, fields, pipelines, lostReasons, myOrgs, overdue, modules, waAccount] = await Promise.all([
+  const [members, tags, fields, pipelines, lostReasons, myOrgs, overdue, modules, waAccount, centralClient, centralPlatform] = await Promise.all([
     db.membership.findMany({ where: { orgId, active: true }, include: { user: true }, orderBy: { user: { name: "asc" } } }),
     db.tag.findMany({ where: { orgId }, orderBy: { name: "asc" } }),
     db.customField.findMany({ where: { orgId }, orderBy: { position: "asc" } }),
@@ -38,6 +38,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     db.activity.count({ where: { orgId, done: false, assigneeId: ctx.user.id, dueAt: { lt: new Date() } } }),
     visibleModules(ctx),
     db.whatsappAccount.findUnique({ where: { orgId }, select: { id: true } }),
+    // respostas da DRAP que o cliente ainda não leu / solicitações de clientes que a DRAP ainda não viu
+    hasRole(ctx, "ADMIN") ? db.clientRequest.count({ where: { orgId, unreadClient: true } }) : 0,
+    ctx.superadmin ? db.clientRequest.count({ where: { unreadPlatform: true } }) : 0,
   ]);
   const own = ownerScope(ctx);
   const waUnread = waAccount ? await db.whatsappConversation.count({ where: { orgId, unread: { gt: 0 }, ...(own.ownerId ? { contact: { ownerId: own.ownerId } } : {}) } }) : null;
@@ -71,7 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     >
       {fontsHref && <link rel="stylesheet" href={fontsHref} precedence="default" />}
       {brandCss && <style>{brandCss}</style>}
-      <AppShell fixedMode={fixedMode} dark={(await cookies()).get("theme")?.value === "dark"} orgs={myOrgs} overdue={overdue} whatsapp={waUnread}>
+      <AppShell fixedMode={fixedMode} dark={(await cookies()).get("theme")?.value === "dark"} orgs={myOrgs} overdue={overdue} whatsapp={waUnread} central={{ client: centralClient, platform: centralPlatform }}>
         {children}
       </AppShell>
     </OrgProvider>
