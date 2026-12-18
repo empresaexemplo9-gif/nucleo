@@ -14,7 +14,7 @@ const KINDS = [
   { type: "MESSAGE", icon: MessageSquare, title: "Enviar mensagem", text: "Fale com a equipe da DRAP." },
   { type: "MEETING", icon: CalendarClock, title: "Agendar reunião", text: "Sugira um dia e horário." },
   { type: "SUPPORT", icon: LifeBuoy, title: "Pedir suporte", text: "Dúvida ou algo que não funciona." },
-  { type: "UPGRADE", icon: Boxes, title: "Upgrade de módulo", text: "Adicione um módulo ao seu sistema." },
+  { type: "UPGRADE", icon: Boxes, title: "Upgrade de módulo", text: "Peça um módulo adicional à DRAP." },
   { type: "CUSTOM", icon: Sparkles, title: "Módulo personalizado", text: "Peça algo feito sob medida." },
 ] as const;
 
@@ -151,11 +151,12 @@ export function CentralClient({ account, charges, modules, requests }: { account
               modules.length ? (
                 <Field label="Módulo *"><Select name="moduleKey" required defaultValue=""><option value="" disabled>Escolha…</option>{modules.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}</Select></Field>
               ) : (
-                <p className="text-sm text-muted">Seu sistema já tem todos os módulos do catálogo. Para algo novo, peça um módulo personalizado.</p>
+                <p className="text-sm text-muted">Não há módulos disponíveis para pedido direto. Para avaliar outra necessidade, fale com a DRAP.</p>
               )
             ) : (
               <Field label="Assunto"><Input name="subject" maxLength={160} placeholder={creating === "CUSTOM" ? "Nome do módulo que você imagina" : "Em poucas palavras"} /></Field>
             )}
+            {creating === "UPGRADE" && modules.length > 0 && <p className="text-sm text-muted">O pedido não instala o módulo nem gera cobrança.</p>}
             {creating === "MEETING" && <Field label="Data e horário sugeridos *"><Input name="preferredAt" type="datetime-local" required /></Field>}
             <Field label={creating === "MESSAGE" ? "Mensagem *" : "Detalhes *"}><Textarea name="body" required maxLength={4000} className="min-h-28" placeholder={PLACEHOLDER[creating]} /></Field>
             <div className="flex justify-end gap-2">

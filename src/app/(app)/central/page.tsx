@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { hasRole, requireContext } from "@/lib/auth";
 import { clientArea } from "@/lib/clients";
 import { chargeState } from "@/lib/client-billing";
-import { MODULE_TEMPLATES } from "@/lib/module-templates";
+import { customerUpgradeOptions } from "@/lib/module-catalog";
 import { date, dateTime, dayKey, money } from "@/lib/format";
 import { CentralClient } from "./central-client";
 
@@ -16,7 +16,6 @@ export default async function CentralPage() {
   const d = await clientArea(ctx.org.id);
   const fmt = (v: unknown) => money(Number(v), "BRL", "pt-BR");
   const today = dayKey(new Date());
-  const installed = new Set(d.installed);
   return (
     <CentralClient
       account={d.account ? { plan: d.account.plan, monthly: Number(d.account.monthlyValue) ? fmt(d.account.monthlyValue) : null, contract: d.account.contractLabel, signedAt: d.account.contractSignedAt ? date(d.account.contractSignedAt) : null } : null}
@@ -30,7 +29,7 @@ export default async function CentralPage() {
         state: chargeState(c, today),
         paymentUrl: c.paymentUrl,
       }))}
-      modules={MODULE_TEMPLATES.filter((t) => !installed.has(t.key)).map((t) => ({ key: t.key, name: t.name }))}
+      modules={customerUpgradeOptions(d.installed)}
       requests={d.requests.map((r) => ({
         id: r.id,
         type: r.type,

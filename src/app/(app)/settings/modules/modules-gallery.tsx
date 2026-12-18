@@ -8,6 +8,7 @@ import { MODULE_ICONS, ModuleIcon } from "@/components/module-icon";
 import { useAction } from "@/components/use-action";
 import { createModule, deleteModule, installModuleTemplates, moveModule, upgradePack } from "@/actions/modules";
 import { MODULE_TEMPLATES, packForSegment, SEGMENT_PACKS } from "@/lib/module-templates";
+import { curatedPack, moduleName, planModuleInstall, SENSITIVE_MODULES } from "@/lib/module-catalog";
 
 type Installed = { id: string; key: string; name: string; icon: string; color: string; group: string; prefix: string; templateKey: string | null; records: number; fields: number };
 
@@ -18,18 +19,42 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
   const { run, pending } = useAction();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [creating, setCreating] = useState(false);
+  const [review, setReview] = useState<{ title: string; packKey?: string; keys: string[] } | null>(null);
+  const [sensitiveReviewed, setSensitiveReviewed] = useState(false);
   const [icon, setIcon] = useState("folder");
   const [color, setColor] = useState(SWATCHES[0]!);
-  const has = (k: string) => installed.some((m) => m.templateKey === k);
+  const installedKeys = new Set(installed.flatMap((m) => m.templateKey ? [m.templateKey] : []));
+  const has = (k: string) => installedKeys.has(k);
   const suggested = packForSegment(segment);
-
+  const selection = review ? curatedPack(review.packKey ?? "") : undefined;
+  const plan = planModuleInstall(review?.keys ?? [], installedKeys);
+  const sensitiveSelected = plan.missing.filter((k) => Object.hasOwn(SENSITIVE_MODULES, k));
+  const openPack = (key: string) => {
+    const pack = curatedPack(key);
+    if (!pack) return;
+    setSensitiveReviewed(false);
+    setReview({ title: pack.label, packKey: key, keys: pack.base.filter((k) => !has(k)) });
+  };
+  const openSelected = () => {
+    setSensitiveReviewed(false);
+    setReview({ title: "Revisar módulos selecionados", keys: [...picked] });
+  };
   const toggle = (k: string) => {
     const n = new Set(picked);
     if (n.has(k)) n.delete(k);
     else n.add(k);
     setPicked(n);
   };
-  const install = (keys: string[]) => run(() => installModuleTemplates(keys), { onSuccess: () => setPicked(new Set()) });
+  const toggleExtra = (key: string) => setReview((current) => current && ({
+    ...current,
+    keys: current.keys.includes(key) ? current.keys.filter((k) => k !== key) : [...current.keys, key],
+  }));
+  const install = () => {
+    if (!review) return;
+    run(() => installModuleTemplates(review.keys, plan.missing, sensitiveReviewed), {
+      onSuccess: () => { setPicked(new Set()); setReview(null); },
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -43,8 +68,8 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <Button trail={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>Criar do zero</Button>
-          <Button variant="secondary" loading={pending} trail={<Sparkles className="size-3.5" />} onClick={() => install(suggested.modules.filter((k) => !has(k)))} disabled={suggested.modules.every(has)}>
-            Instalar pacote sugerido · {suggested.label}
+          <Button variant="secondary" trail={<Sparkles className="size-3.5" />} onClick={() => openPack(suggested.key)}>
+            Revisar pacote sugerido · {suggested.label}
           </Button>
         </div>
       </Card>
@@ -89,21 +114,21 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
         <CardHeader icon={<Sparkles />} title="Pacotes por segmento" />
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {SEGMENT_PACKS.map((p) => {
-            const missing = p.modules.filter((k) => !has(k));
+            const pack = curatedPack(p.key);
+            if (!pack) return null;
             return (
               <div key={p.key} className={cn("rounded-[10px] border p-3", p.key === suggested.key ? "border-[var(--accent)]" : "border-line")}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-medium">{p.label}</p>
+                  <p className="text-sm font-medium">{pack.label}</p>
                   {p.key === suggested.key && <Badge color="var(--accent)">Sugerido</Badge>}
                 </div>
-                <p className="mt-1 text-xs text-muted">{p.modules.map((k) => MODULE_TEMPLATES.find((t) => t.key === k)?.name).join(" · ")}</p>
-                {p.ref && <p className="mono-label mt-1 text-[10px] text-muted">referência: {p.ref}</p>}
+                <p className="mt-1 text-xs text-muted">{pack.goal}</p>
+                <p className="mt-1 text-xs text-fg-2">{pack.base.length ? "Base: " + pack.base.map(moduleName).join(" · ") : "Nenhum módulo pré-selecionado"}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {missing.length === p.modules.length ? (
-                    <Button size="sm" variant="soft" disabled={pending} onClick={() => install(missing)}>Instalar {missing.length} módulo(s)</Button>
-                  ) : (
-                    <Button size="sm" variant="soft" disabled={pending} onClick={() => run(() => upgradePack(p.key))} title="Instala o que falta e traz as novidades para os módulos já instalados, sem apagar personalizações">
-                      Atualizar pacote{missing.length ? ` · +${missing.length} novo(s)` : ""}
+                  <Button size="sm" variant="soft" disabled={pending} onClick={() => openPack(p.key)}>Revisar módulos</Button>
+                  {p.modules.some(has) && (
+                    <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => upgradePack(p.key))} title="Atualiza somente modelos já instalados">
+                      Atualizar instalados
                     </Button>
                   )}
                 </div>
@@ -117,7 +142,7 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <CardHeader icon={<Package />} title="Galeria de modelos" />
           {picked.size > 0 && (
-            <Button loading={pending} onClick={() => install([...picked])}>Instalar {picked.size} selecionado(s)</Button>
+            <Button loading={pending} onClick={openSelected}>Revisar {picked.size} selecionado(s)</Button>
           )}
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -129,6 +154,8 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
                 key={t.key}
                 type="button"
                 onClick={() => toggle(t.key)}
+                disabled={inst}
+                aria-pressed={on}
                 className={cn("relative flex flex-col rounded-[12px] border p-4 text-left transition hover:-translate-y-0.5", on ? "border-[var(--accent)] bg-tint" : "border-line hover:border-line-strong")}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -139,6 +166,7 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
                 </div>
                 <p className="mt-3 font-medium">{t.name}</p>
                 <p className="mt-1 line-clamp-2 text-xs text-fg-2">{t.description}</p>
+                {Object.hasOwn(SENSITIVE_MODULES, t.key) && <p className="mt-1 text-xs text-muted">Requer validação antes de uso real.</p>}
                 <div className="mt-3 flex flex-wrap gap-1">
                   {t.statuses.slice(0, 4).map((s) => (
                     <span key={s.name} className="inline-flex items-center gap-1 rounded-[5px] border border-line px-1.5 py-0.5 text-[10px] text-muted">
@@ -160,6 +188,38 @@ export function ModulesGallery({ installed, segment }: { installed: Installed[];
           })}
         </div>
       </Card>
+
+      <Modal open={!!review} onClose={() => setReview(null)} title={review?.title ?? "Revisar instalação"} wide>
+        <div className="space-y-4">
+          {selection && (
+            <>
+              <p className="text-sm text-fg-2">{selection.goal}</p>
+              <p className="text-sm"><strong>Base:</strong> {selection.base.length ? selection.base.map((k) => moduleName(k) + (has(k) ? " (já instalado)" : "")).join(" · ") : "nenhum módulo novo por padrão."}</p>
+              {selection.optional.length > 0 && (
+                <fieldset className="space-y-2 rounded-[10px] border border-line p-3">
+                  <legend className="px-1 text-sm font-medium">Extras opcionais</legend>
+                  <p className="text-xs text-muted">{selection.extras}</p>
+                  {selection.optional.map((k) => (
+                    <label key={k} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={has(k) || !!review?.keys.includes(k)} disabled={has(k) || pending} onChange={() => toggleExtra(k)} />
+                      {moduleName(k)}{has(k) ? " (já instalado)" : ""}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {selection.sensitive.length > 0 && <p className="text-xs text-muted">Fora deste pacote, sujeitos a validação própria: {selection.sensitive.map(moduleName).join(" · ")}.</p>}
+            </>
+          )}
+          {plan.dependencies.length > 0 && <p className="text-sm"><strong>Dependências obrigatórias incluídas:</strong> {plan.dependencies.map(moduleName).join(" · ")}</p>}
+          {sensitiveSelected.map((k) => <p className="text-xs text-fg-2" key={k}><strong>{moduleName(k)}:</strong> {SENSITIVE_MODULES[k]}</p>)}
+          {sensitiveSelected.length > 0 && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={sensitiveReviewed} onChange={(event) => setSensitiveReviewed(event.target.checked)} /> Li os pré-requisitos e entendo que instalar o modelo não autoriza o uso com dados reais.</label>}
+          <p className="text-sm"><strong>Serão instalados:</strong> {plan.missing.length ? plan.missing.map(moduleName).join(" · ") : "nenhum módulo novo."}</p>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+            <Button type="button" variant="secondary" onClick={() => setReview(null)}>Voltar</Button>
+            <Button type="button" loading={pending} disabled={!plan.missing.length || (sensitiveSelected.length > 0 && !sensitiveReviewed)} onClick={install}>Instalar {plan.missing.length} módulo(s)</Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Novo módulo" wide>
         <form

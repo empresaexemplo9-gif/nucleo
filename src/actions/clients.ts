@@ -9,7 +9,7 @@ import { audit } from "@/lib/audit";
 import { isSuperadminEmail } from "@/lib/superadmin";
 import { createResetToken } from "@/lib/password-reset";
 import { localToUtc } from "@/lib/zoned";
-import { MODULE_TEMPLATES } from "@/lib/module-templates";
+import { customerUpgradeTemplate } from "@/lib/module-catalog";
 import { ACCOUNT_STATUS, CHARGE_KINDS, CHARGE_METHODS, MAX_INSTALLMENTS, monthlyDueDates, REQUEST_STATUS, REQUEST_TYPES, splitInstallments, validDocument } from "@/lib/client-billing";
 import { asaas, asaasEnabled } from "@/lib/asaas";
 import { emitOpenCharges, pushChargeEdit } from "@/lib/client-gateway";
@@ -298,8 +298,8 @@ export async function createClientRequest(fd: FormData): Promise<ActionResult> {
     let subject = str(fd, "subject")?.slice(0, 160);
     let moduleKey: string | null = null;
     if (type === "UPGRADE") {
-      const tpl = MODULE_TEMPLATES.find((t) => t.key === str(fd, "moduleKey"));
-      if (!tpl) return { ok: false, error: "Escolha o módulo" };
+      const tpl = customerUpgradeTemplate(str(fd, "moduleKey") ?? undefined);
+      if (!tpl) return { ok: false, error: "Módulo indisponível para pedido direto. Fale com a DRAP para avaliação." };
       if (await db.customModule.findFirst({ where: { orgId: ctx.org.id, templateKey: tpl.key }, select: { id: true } })) return { ok: false, error: `O módulo ${tpl.name} já está instalado` };
       moduleKey = tpl.key;
       subject = `Upgrade: ${tpl.name}`;

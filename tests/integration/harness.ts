@@ -4,10 +4,18 @@
  */
 import { mock } from "node:test";
 
-const url = process.env.DATABASE_URL ?? "";
-export const LOCAL_DB = /@(localhost|127\.0\.0\.1|postgres)(:\d+)?\//.test(url);
+function localPostgres(value: string | undefined) {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return ["postgres:", "postgresql:"].includes(url.protocol) && ["localhost", "127.0.0.1", "postgres"].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+export const LOCAL_DB = localPostgres(process.env.CRM_DATABASE_URL || process.env.DATABASE_URL);
 if (!LOCAL_DB) {
-  console.error("Testes de integração só rodam contra banco local (DATABASE_URL apontando para localhost). Nada foi executado.");
+  console.error("Testes de integração só rodam contra banco local (URL efetiva do Prisma apontando para localhost). Nada foi executado.");
   process.exit(process.env.CI ? 1 : 0);
 }
 process.env.AUTH_SECRET ??= "segredo-apenas-para-testes-locais-0123456789";

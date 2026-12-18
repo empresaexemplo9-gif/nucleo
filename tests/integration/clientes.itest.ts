@@ -123,16 +123,29 @@ test("solicitações: o cliente abre, a DRAP responde e agenda; outra empresa n�
   assert.equal(await db.clientRequestMessage.count({ where: { fromPlatform: false, body: "intrusão" } }), 0);
 });
 
-test("upgrade: só de módulo do catálogo que o cliente ainda não tem", async () => {
+test("upgrade: só pede módulo elegível e não instala nem cobra", async () => {
   const { MODULE_TEMPLATES } = await import("../../src/lib/module-templates");
-  const [have, want] = MODULE_TEMPLATES;
+  const have = MODULE_TEMPLATES.find((t) => t.key === "equipamentos")!;
+  const want = MODULE_TEMPLATES.find((t) => t.key === "manutencoes")!;
   await db.customModule.create({ data: { orgId: A.org.id, templateKey: have!.key, key: `${have!.key}-teste`, name: have!.name, singular: have!.singular, prefix: have!.prefix, icon: have!.icon, color: have!.color } });
   await actAs(A.owner.id, A.org.id);
-  assert.equal((await actions.createClientRequest(form({ type: "UPGRADE", body: "Quero", moduleKey: have!.key }))).ok, false);
+  const where = { orgId: A.org.id };
+  const counts = async () => Promise.all([
+    db.customModule.count({ where }), db.clientCharge.count({ where }), db.clientRequest.count({ where }),
+  ]);
+  const [modulesBefore, chargesBefore, requestsBefore] = await counts();
+  assert.equal((await actions.createClientRequest(form({ type: "UPGRADE", body: "Quero", moduleKey: have.key }))).ok, false);
+  for (const key of ["prontuarios", "cambio-kyc", "cambio-pld"]) {
+    const denied = await actions.createClientRequest(form({ type: "UPGRADE", body: "Quero", moduleKey: key }));
+    assert.equal(denied.ok, false, key);
+    assert.match(denied.error ?? "", /pedido direto/);
+  }
+  assert.deepEqual(await counts(), [modulesBefore, chargesBefore, requestsBefore]);
   const r = await actions.createClientRequest(form({ type: "UPGRADE", body: "Quero", moduleKey: want!.key }));
   assert.equal(r.ok, true);
   const req = await db.clientRequest.findUniqueOrThrow({ where: { id: (r as { id: string }).id } });
-  assert.deepEqual([req.moduleKey, req.subject], [want!.key, `Upgrade: ${want!.name}`]);
+  assert.deepEqual([req.moduleKey, req.subject], [want.key, `Upgrade: ${want.name}`]);
+  assert.deepEqual(await counts(), [modulesBefore, chargesBefore, requestsBefore + 1]);
 });
 
 test("cliente pendente ou suspenso não entra nem executa ações; reativado, volta; superadmin não é barrado", async () => {

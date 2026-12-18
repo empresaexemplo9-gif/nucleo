@@ -9,6 +9,7 @@ import { useAction } from "./use-action";
 import { createModule, deleteModule, installModuleTemplates } from "@/actions/modules";
 import { setCrmFeature } from "@/actions/settings";
 import { MODULE_TEMPLATES } from "@/lib/module-templates";
+import { moduleName, planModuleInstall, SENSITIVE_MODULES } from "@/lib/module-catalog";
 import type { CrmFeature } from "@/lib/labels";
 
 /**
@@ -66,20 +67,26 @@ export function AddModuleModal({ open, onClose, group }: { open: boolean; onClos
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [scratch, setScratch] = useState(false);
   const [color, setColor] = useState(SWATCHES[0]!);
-  const installed = new Set(modules.map((m) => m.templateKey).filter(Boolean));
+  const [sensitiveReviewed, setSensitiveReviewed] = useState(false);
+  const installed = new Set(modules.flatMap((m) => m.templateKey ? [m.templateKey] : []));
+  const plan = planModuleInstall([...picked], installed);
+  const sensitive = plan.missing.filter((key) => Object.hasOwn(SENSITIVE_MODULES, key));
   const available = MODULE_TEMPLATES.filter((t) => !installed.has(t.key));
   const close = () => {
     setPicked(new Set());
     setScratch(false);
+    setSensitiveReviewed(false);
     onClose();
   };
-  const toggle = (k: string) =>
+  const toggle = (k: string) => {
+    setSensitiveReviewed(false);
     setPicked((p) => {
       const n = new Set(p);
       if (n.has(k)) n.delete(k);
       else n.add(k);
       return n;
     });
+  };
 
   return (
     <Modal open={open} onClose={close} title={scratch ? "Novo módulo do zero" : "Adicionar módulo"} description={group && !scratch ? `Grupo do menu: ${group}` : undefined} wide>
@@ -124,6 +131,7 @@ export function AddModuleModal({ open, onClose, group }: { open: boolean; onClos
                     key={t.key}
                     type="button"
                     onClick={() => toggle(t.key)}
+                    aria-pressed={on}
                     className={cn("flex items-start gap-3 rounded-[10px] border p-3 text-left transition", on ? "border-[var(--accent)] bg-tint" : "border-line hover:border-line-strong")}
                   >
                     <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface-2" style={{ color: t.color }}>
@@ -141,10 +149,13 @@ export function AddModuleModal({ open, onClose, group }: { open: boolean; onClos
           ) : (
             <p className="text-sm text-muted">Todos os modelos prontos já estão instalados nesta empresa. Crie um módulo do zero.</p>
           )}
+          {plan.dependencies.length > 0 && <p className="text-sm"><strong>Dependências obrigatórias incluídas:</strong> {plan.dependencies.map(moduleName).join(" · ")}</p>}
+          {sensitive.map((k) => <p className="text-xs text-fg-2" key={k}><strong>{moduleName(k)}:</strong> {SENSITIVE_MODULES[k]}</p>)}
+          {sensitive.length > 0 && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={sensitiveReviewed} onChange={(event) => setSensitiveReviewed(event.target.checked)} /> Li os pré-requisitos e entendo que instalar o modelo não autoriza o uso com dados reais.</label>}
           <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
             <Button type="button" variant="secondary" trail={<Plus className="size-3.5" />} onClick={() => setScratch(true)}>Criar do zero</Button>
-            <Button loading={pending} disabled={!picked.size} onClick={() => run(() => installModuleTemplates([...picked]), { onSuccess: close })}>
-              {picked.size ? `Adicionar ${picked.size} módulo(s)` : "Selecione os módulos"}
+            <Button loading={pending} disabled={!plan.missing.length || (sensitive.length > 0 && !sensitiveReviewed)} onClick={() => run(() => installModuleTemplates([...picked], plan.missing, sensitiveReviewed), { onSuccess: close })}>
+              {plan.missing.length ? `Adicionar ${plan.missing.length} módulo(s)` : "Selecione os módulos"}
             </Button>
           </div>
         </div>

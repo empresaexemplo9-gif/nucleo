@@ -1441,7 +1441,8 @@ export function packForSegment(segment?: string | null) {
   if (/c[aâ]mbio|moedas? estrangeira|remessa|forex|exchange/.test(s)) return pick("cambio");
   if (/imobili|corretor de im|im[oó]ve/.test(s)) return pick("imobiliaria");
   if (/constru|arquit|engenh|obra/.test(s)) return pick("construcao");
-  if (/agro|fazend|pecu/.test(s)) return pick("agro");
+  if (/pecu|bovin|gado|rebanho|fazenda/.test(s) && !/lavoura|cultiv|talh[aã]o|safr/.test(s)) return pick("geral");
+  if (/agro|fazend|lavoura|cultiv|talh[aã]o|safr/.test(s)) return pick("agro");
   if (/beleza|est[eé]tic|sal[aã]o|barbear|spa/.test(s)) return pick("beleza");
   if (/academ|fitness|est[uú]dio|pilates|crossfit/.test(s)) return pick("academia");
   if (/sa[uú]de|cl[ií]nic|consult[oó]rio|odonto|fisio|psic/.test(s)) return pick("saude");
@@ -1454,7 +1455,7 @@ export function packForSegment(segment?: string | null) {
   if (/software|saas|tecnolog/.test(s)) return pick("tecnologia");
   if (/ag[eê]ncia|marketing|publicidade/.test(s)) return pick("agencia");
   if (/consultor/.test(s)) return pick("consultoria");
-  if (/servi[cç]|assist[eê]ncia|manuten|financeiro/.test(s)) return pick("servicos");
+  if (/servi[cç]|assist[eê]ncia|manuten/.test(s)) return pick("servicos");
   return pick("geral");
 }
 

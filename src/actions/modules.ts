@@ -10,7 +10,8 @@ import { logEvent } from "@/lib/events";
 import { slugify } from "@/lib/format";
 import { canEditModule, installTemplate, linkTemplateRefs, moduleRules, newModuleKey, recordCode, syncFromTemplate } from "@/lib/modules";
 import { canFinance, isFinanceModule } from "@/lib/roles";
-import { DATE_TYPES, FIELD_TYPES, MODULE_TEMPLATES, SEGMENT_PACKS } from "@/lib/module-templates";
+import { DATE_TYPES, FIELD_TYPES, SEGMENT_PACKS } from "@/lib/module-templates";
+import { planModuleInstall, SENSITIVE_MODULES } from "@/lib/module-catalog";
 import { advanceDate, applyFormulas, evalFormula, recurrenceOf, stockStatus, nextInstallment, RECUR_RESET, recurrenceAnchor } from "@/lib/module-logic";
 import { parseGrade } from "@/lib/fashion-colors";
 import { localToUtc, utcToLocal } from "@/lib/zoned";
@@ -33,46 +34,48 @@ async function ownModule(orgId: string, id: string) {
 
 /* ------------------------------ Módulos ------------------------------ */
 
-export async function installModuleTemplates(keys: string[]): Promise<ActionResult> {
+export async function installModuleTemplates(keys: string[], reviewed: string[], sensitiveReviewed = false): Promise<ActionResult> {
   try {
     const ctx = await requireSuperadmin();
-    const valid = keys.filter((k) => MODULE_TEMPLATES.some((t) => t.key === k));
-    if (!valid.length) return { ok: false, error: "Selecione ao menos um modelo" };
-    let lastKey = "";
-    await db.$transaction(async (tx) => {
-      for (const k of valid) lastKey = (await installTemplate(tx, ctx.org.id, k)).key;
+    if (!keys.length) return { ok: false, error: "Selecione ao menos um modelo" };
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`module-install:${ctx.org.id}`}))`;
+      const existing = await tx.customModule.findMany({
+        where: { orgId: ctx.org.id, templateKey: { not: null } },
+        select: { templateKey: true },
+      });
+      const { missing } = planModuleInstall(keys, existing.flatMap((m) => m.templateKey ? [m.templateKey] : []));
+      const approved = new Set(reviewed);
+      if (missing.some((key) => !approved.has(key))) throw new Error("A lista de dependências mudou. Reabra a seleção antes de instalar.");
+      if (sensitiveReviewed !== true && missing.some((key) => Object.hasOwn(SENSITIVE_MODULES, key))) {
+        throw new Error("Confirme a revisão dos módulos de uso restrito antes de instalar.");
+      }
+      let lastKey: string | undefined;
+      for (const key of missing) lastKey = (await installTemplate(tx, ctx.org.id, key)).key;
       await linkTemplateRefs(tx, ctx.org.id);
+      return { count: missing.length, lastKey };
     }, { timeout: 30000, maxWait: 10000 });
-    return done(valid.length === 1 ? "Módulo instalado" : `${valid.length} módulos instalados`, lastKey);
+    return done(result.count === 0 ? "Os modelos selecionados já estão instalados" : `${result.count} módulo(s) instalado(s)`, result.lastKey);
   } catch (e) {
     return fail(e);
   }
 }
 
-/**
- * Atualiza um pacote inteiro em um clique: instala os módulos que faltam e traz as novidades dos modelos
- * para os já instalados (campos, status, opções, regras e visual), sem apagar personalizações.
- */
+/** Sincroniza somente os modelos já instalados. Instalação e atualização são ações separadas. */
 export async function upgradePack(packKey: string): Promise<ActionResult> {
   try {
     const ctx = await requireSuperadmin();
     const pack = SEGMENT_PACKS.find((p) => p.key === packKey);
     if (!pack) return { ok: false, error: "Pacote não encontrado" };
     const result = await db.$transaction(async (tx) => {
-      const installed = await tx.customModule.findMany({ where: { orgId: ctx.org.id, templateKey: { in: pack.modules } }, select: { id: true, templateKey: true } });
-      let created = 0;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`module-install:${ctx.org.id}`}))`;
+      const installed = await tx.customModule.findMany({ where: { orgId: ctx.org.id, templateKey: { in: pack.modules } }, select: { id: true } });
       let updates = 0;
-      for (const key of pack.modules) {
-        const mine = installed.filter((m) => m.templateKey === key);
-        if (!mine.length) {
-          await installTemplate(tx, ctx.org.id, key);
-          created++;
-        } else for (const m of mine) updates += await syncFromTemplate(tx, m.id);
-      }
+      for (const m of installed) updates += await syncFromTemplate(tx, m.id);
       await linkTemplateRefs(tx, ctx.org.id);
-      return { created, updates };
+      return { updates, count: installed.length };
     }, { timeout: 60000, maxWait: 10000 });
-    return done(`${pack.label}: ${result.created} módulo(s) novo(s) e ${result.updates} novidade(s) aplicadas aos módulos existentes`);
+    return done(`${pack.label}: ${result.updates} novidade(s) em ${result.count} módulo(s) já instalado(s). Nenhum módulo novo.`);
   } catch (e) {
     return fail(e);
   }
