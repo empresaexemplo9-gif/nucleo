@@ -9,7 +9,7 @@ import { isOptOut } from "../src/lib/whatsapp/opt-out";
 import { contactKeys, groupByKeys } from "../src/lib/contact-keys";
 import { MODULE_TEMPLATES } from "../src/lib/module-templates";
 import { parseCsv, toCsv } from "../src/lib/csv";
-import { chargeState, monthlyDueDates, splitInstallments } from "../src/lib/client-billing";
+import { chargeState, gatewayEffect, monthlyDueDates, splitInstallments, validDocument } from "../src/lib/client-billing";
 import { dayStartUtc, localToUtc, monthOf, monthStartUtc, utcToLocal } from "../src/lib/zoned";
 
 const SP = "America/Sao_Paulo";
@@ -173,4 +173,19 @@ test("cobrança de clientes: em aberto só vira atraso no dia seguinte ao vencim
   assert.equal(chargeState(c("OPEN"), "2026-12-11"), "OVERDUE");
   assert.equal(chargeState(c("PAID"), "2027-01-01"), "PAID");
   assert.equal(chargeState(c("CANCELED"), "2027-01-01"), "CANCELED");
+});
+
+test("gateway: CPF e CNPJ são conferidos pelos dígitos verificadores", () => {
+  assert.equal(validDocument("529.982.247-25"), "52998224725");
+  assert.equal(validDocument("11.222.333/0001-81"), "11222333000181");
+  for (const bad of ["529.982.247-26", "11.222.333/0001-80", "111.111.111-11", "00000000000000", "123", "", null]) assert.equal(validDocument(bad), null, String(bad));
+});
+
+test("gateway: só pagamento recebido ou confirmado dá baixa; estorno reabre; exclusão solta o vínculo", () => {
+  assert.equal(gatewayEffect("PAYMENT_RECEIVED"), "paid");
+  assert.equal(gatewayEffect("PAYMENT_CONFIRMED"), "paid");
+  assert.equal(gatewayEffect("PAYMENT_REFUNDED"), "reopen");
+  assert.equal(gatewayEffect("PAYMENT_RECEIVED_IN_CASH_UNDONE"), "reopen");
+  assert.equal(gatewayEffect("PAYMENT_DELETED"), "unlink");
+  for (const e of ["PAYMENT_CREATED", "PAYMENT_OVERDUE", "PAYMENT_UPDATED", "PAYMENT_BANK_SLIP_VIEWED", "PAYMENT_AWAITING_RISK_ANALYSIS", "QUALQUER"]) assert.equal(gatewayEffect(e), "none", e);
 });

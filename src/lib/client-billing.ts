@@ -44,3 +44,35 @@ export const CHARGE_STATE: Record<string, { label: string; color: string }> = {
   OVERDUE: { label: "Em atraso", color: "var(--err)" },
   CANCELED: { label: "Cancelada", color: "var(--muted)" },
 };
+
+/** Só os dígitos de um CPF (11) ou CNPJ (14) com dígitos verificadores válidos; null se inválido. */
+export function validDocument(raw: string | null | undefined): string | null {
+  const d = (raw ?? "").replace(/\D/g, "");
+  if (/^(\d)\1+$/.test(d)) return null;
+  const check = (base: string, weights: number[]) => {
+    const sum = weights.reduce((s, w, i) => s + w * Number(base[i]), 0) % 11;
+    return sum < 2 ? 0 : 11 - sum;
+  };
+  if (d.length === 11) {
+    const d1 = check(d, [10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    const d2 = check(d, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return d1 === Number(d[9]) && d2 === Number(d[10]) ? d : null;
+  }
+  if (d.length === 14) {
+    const d1 = check(d, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    const d2 = check(d, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return d1 === Number(d[12]) && d2 === Number(d[13]) ? d : null;
+  }
+  return null;
+}
+
+/**
+ * O que um aviso do gateway faz com a cobrança: "paid" dá baixa, "reopen" volta a ficar em aberto
+ * (estorno ou baixa desfeita), "unlink" solta a cobrança que foi apagada no gateway. Os demais só atualizam a situação.
+ */
+export function gatewayEffect(event: string): "paid" | "reopen" | "unlink" | "none" {
+  if (event === "PAYMENT_RECEIVED" || event === "PAYMENT_CONFIRMED") return "paid";
+  if (event === "PAYMENT_REFUNDED" || event === "PAYMENT_RECEIVED_IN_CASH_UNDONE" || event === "PAYMENT_CHARGEBACK_REQUESTED") return "reopen";
+  if (event === "PAYMENT_DELETED") return "unlink";
+  return "none";
+}

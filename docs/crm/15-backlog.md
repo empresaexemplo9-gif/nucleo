@@ -52,7 +52,7 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 | T-059 | Empresas duplicadas (mesmo CNPJ ou domínio): aviso e mesclagem | P2 | P | 2 | — |
 | T-060 | Chave de duplicado gravada e indexada no contato, para a tela de duplicados não depender de leitura em memória | P2 | P | 8 | T-005 |
 | T-062 | Uso: alerta quando a adoção de uma empresa cai abaixo de um limite; uso por recurso (quais telas) | P2 | P | 2 | T-040 com 4 semanas de dados |
-| T-063 | Clientes: integração com gateway de pagamento (emissão de boleto/link de cartão e baixa automática por webhook) | P1 | M | 9 | escolha do gateway e credenciais |
+| T-063 | Asaas: validar a integração (feita na rodada 11) contra a conta real — endereço do ambiente de testes, cabeçalho do aviso, dados exigidos para cartão; depois, juros/multa e assinatura recorrente | P1 | P | 9 | chave do Asaas e webhook cadastrado |
 | T-064 | Central do cliente: aviso por e-mail/WhatsApp de nova solicitação e de resposta; lembrete de vencimento | P1 | P | 6 | provedor de e-mail (T-016/Resend) |
 | T-065 | Clientes: reunião confirmada vira atividade na agenda da DRAP; upgrade aprovado instala o módulo e lança a cobrança | P2 | P | 5 | — |
 | T-061 | Cadastro incorporado: validar o fluxo real com a Meta; registrar o número pela API se necessário; retorno para empresas com domínio próprio | P1 | P | 3 | credenciais do app e aprovação da Meta |

@@ -2,6 +2,28 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 18/12/2026 — Rodada 11: gateway de pagamento (Asaas) nas cobranças dos clientes
+
+**Implementado**
+
+- `src/lib/asaas.ts` + `src/lib/client-gateway.ts`: emissão das cobranças em aberto no Asaas. Boleto e Pix saem uma cobrança por parcela (respeitando valor e vencimento editados); **cartão parcelado sai como um parcelamento só** (o cliente paga uma vez). O link de pagamento volta do Asaas e aparece para o cliente na Central.
+- Ficha do cliente: CPF/CNPJ (validado pelos dígitos) e e-mail de cobrança; botão "Emitir N no Asaas" e emissão de uma cobrança só; selo "Asaas" nas emitidas.
+- Cobrança emitida: editar valor/vencimento, dar baixa manual (recebido por fora) e cancelar/excluir também valem no Asaas; se o Asaas recusar, nada muda aqui.
+- `POST /api/public/asaas`: avisos do Asaas, autenticados por token. Recebido/confirmado dá baixa (uma vez só), estorno reabre, exclusão solta o vínculo; os demais atualizam a situação.
+- Sem `ASAAS_API_KEY` tudo continua manual, como antes.
+
+**Testado**
+
+- Unitários (26): CPF/CNPJ, efeito de cada evento.
+- Integração (43; 6 novos em `asaas.itest.ts`) contra um **servidor Asaas simulado**: emissão sem duplicar, parcelamento no cartão, falha no meio, edição/baixa/cancelamento, avisos com e sem token, repetidos e desconhecidos.
+- Navegador com o servidor simulado: aviso de falta de CNPJ, CNPJ inválido recusado, emissão de 9 cobranças, selos e links, edição de emitida; aviso de pagamento por HTTP deu baixa na cobrança (401 sem token).
+
+**Não testado / premissas**
+
+- **Nenhuma chamada foi feita ao Asaas de verdade** (sem chave e com os endereços do Asaas bloqueados nesta sessão). Campos e rotas foram conferidos em SDKs públicos gerados da especificação da API; dois pontos vêm só de conhecimento prévio e precisam de confirmação no primeiro teste real: o endereço do ambiente de testes (`https://api-sandbox.asaas.com/v3`; pode ser trocado por `ASAAS_API_URL`) e o nome do cabeçalho do token do aviso (`asaas-access-token`).
+- O Asaas pode exigir mais dados do cliente (telefone, endereço) para cartão; hoje enviamos nome, CPF/CNPJ e e-mail.
+- Juros, multa e desconto não são configurados; mensalidades não usam a assinatura recorrente do Asaas (são cobranças avulsas lançadas em lote).
+
 ## 18/12/2026 — Rodada 10: clientes da plataforma (contrato, cobrança e central do cliente)
 
 **Implementado**

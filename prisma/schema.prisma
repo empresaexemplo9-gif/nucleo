@@ -1073,6 +1073,11 @@ model ClientAccount {
   monthlyValue     Decimal      @default(0) @db.Decimal(14, 2)
   /// Observações internas da DRAP (o cliente não vê)
   notes            String?
+  /// CPF ou CNPJ e e-mail de cobrança: exigidos pelo gateway para emitir boleto, Pix e cartão
+  document         String?
+  billingEmail     String?
+  /// Identificador do cliente no gateway de pagamento (Asaas)
+  gatewayCustomerId String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
   org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -1099,12 +1104,16 @@ model ClientCharge {
   paymentUrl   String?
   /// Parcelas geradas juntas compartilham o grupo
   groupId      String?
+  /// Cobrança emitida no gateway (Asaas): identificador e última situação informada por ele
+  gatewayId    String?
+  gatewayStatus String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId, dueAt])
   @@index([status, dueAt])
+  @@index([gatewayId])
 }
 
 /// Solicitação ou conversa de um cliente com a DRAP: mensagem, reunião, suporte, upgrade ou módulo personalizado.

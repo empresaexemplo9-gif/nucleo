@@ -1,20 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, CalendarClock, Check, ExternalLink, MessagesSquare, Pencil, Receipt, RotateCcw, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, ExternalLink, Send, MessagesSquare, Pencil, Receipt, RotateCcw, ShieldCheck, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, Select, StatCard, Tabs, Textarea } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { RequestThread, type ThreadMessage } from "@/components/request-thread";
-import { answerClientRequest, deleteCharge, generateCharges, markRequestSeen, saveCharge, saveClientAccount, setChargeStatus } from "@/actions/clients";
+import { answerClientRequest, deleteCharge, emitCharges, generateCharges, markRequestSeen, saveCharge, saveClientAccount, setChargeStatus } from "@/actions/clients";
 import { ACCOUNT_STATUS, CHARGE_KINDS, CHARGE_METHODS, CHARGE_STATE, MAX_INSTALLMENTS, REQUEST_STATUS, REQUEST_TYPES, splitInstallments } from "@/lib/client-billing";
 
-type Charge = { id: string; kind: string; description: string; method: string; installment: number; installments: number; amount: number; amountLabel: string; due: string; dueLabel: string; paidLabel: string | null; state: string; paymentUrl: string };
+type Charge = { id: string; kind: string; description: string; method: string; installment: number; installments: number; amount: number; amountLabel: string; due: string; dueLabel: string; paidLabel: string | null; state: string; paymentUrl: string; emitted: boolean };
+type Gateway = { enabled: boolean; sandbox: boolean };
 type Req = { id: string; type: string; subject: string; status: string; unread: boolean; by: string; when: string; preferred: string | null; scheduled: string | null; scheduledInput: string; module: string | null; messages: ThreadMessage[] };
-type Account = { status: string; plan: string; setupValue: string; monthlyValue: string; contractLabel: string; contractSignedAt: string; notes: string };
+type Account = { status: string; plan: string; setupValue: string; monthlyValue: string; contractLabel: string; contractSignedAt: string; notes: string; document: string; billingEmail: string };
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function ClientAdmin({ org, account, users, totals, charges, requests }: { org: { id: string; name: string; isPlatform: boolean; since: string; timezone: string; todayInTz: string }; account: Account; users: { name: string; email: string; role: string }[]; totals: { open: string; overdue: string; paid: string }; charges: Charge[]; requests: Req[] }) {
+export function ClientAdmin({ org, account, gateway, users, totals, charges, requests }: { gateway: Gateway; org: { id: string; name: string; isPlatform: boolean; since: string; timezone: string; todayInTz: string }; account: Account; users: { name: string; email: string; role: string }[]; totals: { open: string; overdue: string; paid: string }; charges: Charge[]; requests: Req[] }) {
   const unread = requests.filter((r) => r.unread).length;
   const [tab, setTab] = useState<"billing" | "requests" | "access">(unread ? "requests" : "billing");
   return (
@@ -29,7 +30,7 @@ export function ClientAdmin({ org, account, users, totals, charges, requests }: 
         <Tabs value={tab} onChange={setTab} items={[{ value: "billing", label: "Valores e parcelas" }, { value: "requests", label: `Solicitações${unread ? ` · ${unread}` : ""}` }, { value: "access", label: "Contrato e acesso" }]} />
         <Badge color={account.status === "ACTIVE" ? "var(--ok)" : account.status === "PENDING" ? "var(--warn)" : "var(--err)"} dot>{ACCOUNT_STATUS[account.status]}</Badge>
       </div>
-      {tab === "billing" && <Billing orgId={org.id} totals={totals} charges={charges} today={org.todayInTz} />}
+      {tab === "billing" && <Billing orgId={org.id} totals={totals} charges={charges} today={org.todayInTz} gateway={gateway} hasDocument={!!account.document} />}
       {tab === "requests" && <Requests requests={requests} />}
       {tab === "access" && <Access org={org} account={account} users={users} />}
     </div>
@@ -38,13 +39,14 @@ export function ClientAdmin({ org, account, users, totals, charges, requests }: 
 
 /* ------------------------------ Valores e parcelas ------------------------------ */
 
-function Billing({ orgId, totals, charges, today }: { orgId: string; totals: { open: string; overdue: string; paid: string }; charges: Charge[]; today: string }) {
+function Billing({ orgId, totals, charges, today, gateway, hasDocument }: { gateway: Gateway; hasDocument: boolean; orgId: string; totals: { open: string; overdue: string; paid: string }; charges: Charge[]; today: string }) {
   const { run, pending } = useAction();
   const [editing, setEditing] = useState<Charge | null>(null);
   const [kind, setKind] = useState("SETUP");
   const [method, setMethod] = useState("BOLETO");
   const [amount, setAmount] = useState("");
   const [count, setCount] = useState("1");
+  const pendingEmit = charges.filter((c) => !c.emitted && (c.state === "OPEN" || c.state === "OVERDUE")).length;
   const monthly = kind === "MONTHLY";
   const max = monthly ? 36 : MAX_INSTALLMENTS[method]!;
   const value = Number(amount.replace(/\./g, "").replace(",", ".")) || 0;
@@ -85,7 +87,18 @@ function Billing({ orgId, totals, charges, today }: { orgId: string; totals: { o
         </form>
       </Card>
       <Card className="p-5">
-        <CardHeader icon={<Receipt />} title={`Cobranças · ${charges.length}`} />
+        <CardHeader
+          icon={<Receipt />}
+          title={`Cobranças · ${charges.length}`}
+          description={
+            !gateway.enabled
+              ? "Asaas não configurado: o controle é manual (cole o link de pagamento e dê baixa por aqui)."
+              : !hasDocument
+                ? "Para emitir no Asaas, informe o CPF ou CNPJ do cliente na aba Contrato e acesso."
+                : `Asaas conectado${gateway.sandbox ? " em ambiente de testes" : ""}: emita boleto, Pix ou cartão e a baixa chega sozinha quando o cliente paga.`
+          }
+          action={gateway.enabled && pendingEmit > 0 ? <Button size="sm" disabled={pending || !hasDocument} onClick={() => run(() => emitCharges(orgId))}><Send className="size-3.5" /> Emitir {pendingEmit} no Asaas</Button> : undefined}
+        />
         {charges.length ? (
           <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
@@ -106,6 +119,7 @@ function Billing({ orgId, totals, charges, today }: { orgId: string; totals: { o
                     <td className="py-2 pr-4">
                       {c.description}{c.installments > 1 ? ` · ${c.installment}/${c.installments}` : ""}
                       <span className="ml-2 text-xs text-muted">{CHARGE_KINDS[c.kind]}</span>
+                      {c.emitted && <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted">Asaas</span>}
                       {c.paymentUrl && <a href={c.paymentUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 text-xs text-accent-text hover:underline">link <ExternalLink className="size-3" /></a>}
                     </td>
                     <td className="py-2 pr-4 text-muted">{CHARGE_METHODS[c.method]}</td>
@@ -114,6 +128,7 @@ function Billing({ orgId, totals, charges, today }: { orgId: string; totals: { o
                     <td className="whitespace-nowrap py-2 text-right">
                       {(c.state === "OPEN" || c.state === "OVERDUE") && <Button size="sm" variant="soft" disabled={pending} onClick={() => run(() => setChargeStatus(c.id, "PAID"))}><Check className="size-3.5" /> Dar baixa</Button>}
                       {(c.state === "PAID" || c.state === "CANCELED") && <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => setChargeStatus(c.id, "OPEN"))}><RotateCcw className="size-3.5" /> Reabrir</Button>}
+                      {gateway.enabled && hasDocument && !c.emitted && (c.state === "OPEN" || c.state === "OVERDUE") && <Button size="icon" variant="ghost" aria-label="Emitir no Asaas" title="Emitir no Asaas" disabled={pending} onClick={() => run(() => emitCharges(orgId, c.id))}><Send className="size-3.5" /></Button>}
                       <Button size="icon" variant="ghost" aria-label="Editar cobrança" onClick={() => setEditing(c)}><Pencil className="size-3.5" /></Button>
                       {(c.state === "OPEN" || c.state === "OVERDUE") && <Button size="icon" variant="ghost" aria-label="Cancelar cobrança" title="Cancelar" disabled={pending} onClick={() => confirm("Cancelar esta cobrança? Ela continua no histórico.") && run(() => setChargeStatus(c.id, "CANCELED"))}><X className="size-3.5" /></Button>}
                       {c.state !== "PAID" && <Button size="icon" variant="ghost" aria-label="Excluir cobrança" title="Excluir" disabled={pending} onClick={() => confirm("Excluir esta cobrança de vez?") && run(() => deleteCharge(c.id))}><Trash2 className="size-3.5" /></Button>}
@@ -134,8 +149,14 @@ function Billing({ orgId, totals, charges, today }: { orgId: string; totals: { o
               <Field label="Descrição" className="sm:col-span-2"><Input name="description" defaultValue={editing.description} maxLength={160} /></Field>
               <Field label="Valor (R$) *"><Input name="amount" inputMode="decimal" required defaultValue={editing.amount.toFixed(2).replace(".", ",")} /></Field>
               <Field label="Vencimento *"><Input name="dueAt" type="date" required defaultValue={editing.due} /></Field>
-              <Field label="Forma de pagamento"><Select name="method" defaultValue={editing.method}>{Object.entries(CHARGE_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-              <Field label="Link de pagamento"><Input name="paymentUrl" type="url" defaultValue={editing.paymentUrl} placeholder="https://…" /></Field>
+              {editing.emitted ? (
+                <p className="text-xs text-muted sm:col-span-2">Cobrança emitida no Asaas: valor, vencimento e descrição são atualizados lá também. Para trocar a forma de pagamento, cancele e lance outra.</p>
+              ) : (
+                <>
+                  <Field label="Forma de pagamento"><Select name="method" defaultValue={editing.method}>{Object.entries(CHARGE_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+                  <Field label="Link de pagamento"><Input name="paymentUrl" type="url" defaultValue={editing.paymentUrl} placeholder="https://…" /></Field>
+                </>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setEditing(null)}>Cancelar</Button>
@@ -218,6 +239,8 @@ function Access({ org, account, users }: { org: { id: string; name: string; isPl
           <Field label="Plano"><Input name="plan" defaultValue={account.plan} placeholder="Ex.: Profissional" /></Field>
           <Field label="Identificação do contrato"><Input name="contractLabel" defaultValue={account.contractLabel} placeholder="Número ou título" /></Field>
           <Field label="Contrato assinado em"><Input name="contractSignedAt" type="date" defaultValue={account.contractSignedAt} /></Field>
+          <Field label="CPF ou CNPJ" hint="necessário para emitir boleto, Pix e cartão"><Input name="document" inputMode="numeric" defaultValue={account.document} placeholder="00.000.000/0000-00" /></Field>
+          <Field label="E-mail de cobrança" hint="se vazio, usa o do responsável"><Input name="billingEmail" type="email" defaultValue={account.billingEmail} /></Field>
           <Field label="Valor de implantação (R$)"><Input name="setupValue" inputMode="decimal" defaultValue={account.setupValue ? Number(account.setupValue).toFixed(2).replace(".", ",") : ""} placeholder="0,00" /></Field>
           <Field label="Mensalidade (R$)"><Input name="monthlyValue" inputMode="decimal" defaultValue={account.monthlyValue ? Number(account.monthlyValue).toFixed(2).replace(".", ",") : ""} placeholder="0,00" /></Field>
           <Field label="Observações internas (o cliente não vê)" className="sm:col-span-2"><Textarea name="notes" defaultValue={account.notes} className="min-h-20" /></Field>

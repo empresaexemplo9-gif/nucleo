@@ -10,7 +10,9 @@ import { isSuperadminEmail } from "@/lib/superadmin";
 import { createResetToken } from "@/lib/password-reset";
 import { localToUtc } from "@/lib/zoned";
 import { MODULE_TEMPLATES } from "@/lib/module-templates";
-import { ACCOUNT_STATUS, CHARGE_KINDS, CHARGE_METHODS, MAX_INSTALLMENTS, monthlyDueDates, REQUEST_STATUS, REQUEST_TYPES, splitInstallments } from "@/lib/client-billing";
+import { ACCOUNT_STATUS, CHARGE_KINDS, CHARGE_METHODS, MAX_INSTALLMENTS, monthlyDueDates, REQUEST_STATUS, REQUEST_TYPES, splitInstallments, validDocument } from "@/lib/client-billing";
+import { asaas, asaasEnabled } from "@/lib/asaas";
+import { emitOpenCharges, pushChargeEdit } from "@/lib/client-gateway";
 import { dateOf, fail, moneyOf, str } from "./helpers";
 import type { ActionResult } from "@/components/use-action";
 
@@ -88,8 +90,15 @@ export async function saveClientAccount(orgId: string, fd: FormData): Promise<Ac
     if (orgId === ctx.org.id && !ctx.visiting && str(fd, "status") !== "ACTIVE") return { ok: false, error: "Você não pode suspender a empresa em que está trabalhando." };
     const status = str(fd, "status") ?? "ACTIVE";
     if (!ACCOUNT_STATUS[status]) return { ok: false, error: "Situação inválida" };
+    const rawDoc = str(fd, "document");
+    const document = rawDoc ? validDocument(rawDoc) : null;
+    if (rawDoc && !document) return { ok: false, error: "CPF ou CNPJ inválido" };
+    const billingEmail = str(fd, "billingEmail")?.toLowerCase() ?? null;
+    if (billingEmail && !/^\S+@\S+\.\S+$/.test(billingEmail)) return { ok: false, error: "E-mail de cobrança inválido" };
     const data = {
       status,
+      document,
+      billingEmail,
       plan: str(fd, "plan"),
       setupValue: moneyOf(fd, "setupValue"),
       monthlyValue: moneyOf(fd, "monthlyValue"),
@@ -97,7 +106,9 @@ export async function saveClientAccount(orgId: string, fd: FormData): Promise<Ac
       contractSignedAt: dateOf(fd, "contractSignedAt"),
       notes: str(fd, "notes")?.slice(0, 4000) ?? null,
     };
-    await db.clientAccount.upsert({ where: { orgId }, update: data, create: { ...data, orgId } });
+    const saved = await db.clientAccount.upsert({ where: { orgId }, update: data, create: { ...data, orgId } });
+    // cliente já cadastrado no gateway: o documento e o e-mail novos valem para as próximas cobranças
+    if (saved.gatewayCustomerId && document && asaasEnabled()) await asaas.updateCustomer(saved.gatewayCustomerId, { name: org.name, cpfCnpj: document, email: billingEmail });
     const before = org.clientAccount?.status ?? "ACTIVE";
     if (before !== status) await audit(ctx, { action: "CLIENT_STATUS", entity: "CLIENT", entityId: orgId, label: org.name, data: { de: before, para: status } });
     return done(before !== status ? `Acesso de ${org.name}: ${ACCOUNT_STATUS[status]!.toLowerCase()}` : "Dados do cliente salvos");
@@ -154,7 +165,15 @@ export async function saveCharge(id: string, fd: FormData): Promise<ActionResult
     if (!due || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, error: "Informe o vencimento" };
     if (!CHARGE_METHODS[method]) return { ok: false, error: "Forma de pagamento inválida" };
     if (paymentUrl && !/^https:\/\//i.test(paymentUrl)) return { ok: false, error: "O link de pagamento deve começar com https://" };
-    await db.clientCharge.update({ where: { id }, data: { amount, dueAt: noon(due), method, paymentUrl, description: str(fd, "description")?.slice(0, 160) || c.description } });
+    const description = str(fd, "description")?.slice(0, 160) || c.description;
+    if (c.gatewayId) {
+      if (c.status !== "OPEN") return { ok: false, error: "Só cobranças em aberto podem ser alteradas depois de emitidas." };
+      if (method !== c.method) return { ok: false, error: "Para trocar a forma de pagamento de uma cobrança emitida, cancele e lance outra." };
+      // primeiro o gateway: se ele recusar, nada muda aqui
+      await pushChargeEdit(c.gatewayId, { method, amount, dueAt: noon(due), description, installment: c.installment, installments: c.installments });
+    }
+    // o link de uma cobrança emitida é o do gateway
+    await db.clientCharge.update({ where: { id }, data: { amount, dueAt: noon(due), method, description, ...(c.gatewayId ? {} : { paymentUrl }) } });
     return done("Cobrança atualizada");
   } catch (e) {
     return fail(e);
@@ -169,7 +188,17 @@ export async function setChargeStatus(id: string, status: "PAID" | "OPEN" | "CAN
     if (!c) return { ok: false, error: "Cobrança não encontrada" };
     if (!["PAID", "OPEN", "CANCELED"].includes(status)) return { ok: false, error: "Situação inválida" };
     const paidAt = status === "PAID" ? (paidOn && /^\d{4}-\d{2}-\d{2}$/.test(paidOn) ? noon(paidOn) : new Date()) : null;
-    await db.clientCharge.update({ where: { id }, data: { status, paidAt } });
+    let unlink = {};
+    if (c.gatewayId) {
+      if (c.status === "PAID" && status !== "PAID") return { ok: false, error: "Esta cobrança foi paga pelo Asaas. Para desfazer, estorne por lá: a situação volta sozinha." };
+      // baixa manual (recebeu por fora) e cancelamento também valem no gateway, para o cliente não pagar em dobro
+      if (status === "PAID" && c.status !== "PAID") await asaas.receiveInCash(c.gatewayId, { paymentDate: paidAt!.toISOString().slice(0, 10), value: Number(c.amount) });
+      if (status === "CANCELED" && c.status === "OPEN") {
+        await asaas.deletePayment(c.gatewayId);
+        unlink = { gatewayId: null, gatewayStatus: "DELETED", paymentUrl: null };
+      }
+    }
+    await db.clientCharge.update({ where: { id }, data: { status, paidAt, ...unlink } });
     await audit(ctx, { action: "CLIENT_CHARGE", entity: "CLIENT", entityId: c.orgId, label: `${c.org.name} · ${c.description} ${c.installment}/${c.installments}`, data: { de: c.status, para: status, valor: Number(c.amount) } });
     return done(status === "PAID" ? "Pagamento registrado" : status === "CANCELED" ? "Cobrança cancelada" : "Cobrança reaberta");
   } catch (e) {
@@ -184,9 +213,28 @@ export async function deleteCharge(id: string): Promise<ActionResult> {
     const c = await db.clientCharge.findUnique({ where: { id } });
     if (!c) return { ok: false, error: "Cobrança não encontrada" };
     if (c.status === "PAID") return { ok: false, error: "Cobrança paga não pode ser excluída. Reabra antes, se foi lançada por engano." };
+    if (c.gatewayId) await asaas.deletePayment(c.gatewayId);
     await db.clientCharge.delete({ where: { id } });
     return done("Cobrança excluída");
   } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Emite no Asaas (boleto, Pix ou cartão) as cobranças em aberto do cliente, ou só uma delas. */
+export async function emitCharges(orgId: string, chargeId?: string): Promise<ActionResult> {
+  try {
+    const ctx = await requireSuperadmin();
+    if (!asaasEnabled()) return { ok: false, error: "O gateway de pagamento ainda não foi configurado (ASAAS_API_KEY)." };
+    const org = await db.organization.findUnique({ where: { id: orgId }, select: { name: true } });
+    if (!org) return { ok: false, error: "Cliente não encontrado" };
+    if (chargeId && !(await db.clientCharge.findFirst({ where: { id: chargeId, orgId }, select: { id: true } }))) return { ok: false, error: "Cobrança não encontrada" };
+    const { emitted } = await emitOpenCharges(orgId, chargeId);
+    if (!emitted) return { ok: false, error: "Não há cobrança em aberto para emitir." };
+    await audit(ctx, { action: "CLIENT_CHARGE", entity: "CLIENT", entityId: orgId, label: `${org.name} · emissão no Asaas`, data: { cobrancas: emitted } });
+    return done(emitted === 1 ? "Cobrança emitida no Asaas" : `${emitted} cobranças emitidas no Asaas`);
+  } catch (e) {
+    revalidatePath("/", "layout"); // o que saiu antes da falha já aparece como emitido
     return fail(e);
   }
 }
