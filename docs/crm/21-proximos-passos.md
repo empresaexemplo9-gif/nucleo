@@ -14,6 +14,15 @@ Entregue em 17/12: T-040 (medição de uso). Reavaliar o "Meu dia" quando houver
 2. **T-034** fuso da empresa sem variável global e **T-035** paginação do painel e dos relatórios.
 3. **T-022** distribuição de leads e tempo de primeira resposta.
 
+## Pendências da publicação de 19/12/2026
+
+- Conferir em produção, logado: ficha de um cliente, Central do cliente e Ajustes → Uso das empresas.
+- **Asaas:** não ativado. Com a chave de testes, exercitar o fluxo real (emissão, aviso, estorno) antes de usar a chave de produção.
+- **Banco próprio para prévias:** criar um branch no Neon, apontar as variáveis de prévia para ele e declarar o identificador em `NUCLEO_BANCO_ISOLADO`. Até lá não há prévia autenticada.
+- **Transições 101 e 102:** rodar as duas consultas de conferência de `23-publicacao-e-banco.md` no banco de produção.
+- **Prisma 7:** os 4 avisos de `npm audit` que restam só saem com a troca de versão principal; planejar como tarefa própria.
+- **Serviços e assistência técnica:** lacunas vistas no piloto (aceite sem assinatura nem data, conclusão sem exigir aceite, início e fim sem campo próprio) estão em `20-progresso.md`, rodada 12.
+
 ## Decisões que travam tarefas P0
 
 | Decisão | Trava | Opções |

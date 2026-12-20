@@ -4,7 +4,7 @@ Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
 ## 18/12/2026 — Rodada 12: correções da auditoria (publicação, Asaas, curadoria, adoção)
 
-Base auditada: `main` em `9aa7ab1`. **Nada foi publicado**: trabalho feito em cópia isolada, com banco local descartável, dados fictícios e Asaas simulado. Detalhes de operação em `23-publicacao-e-banco.md`.
+Base auditada: `main` em `9aa7ab1`. Trabalho feito em cópia isolada, com banco local descartável, dados fictícios e Asaas simulado. **Publicado em 19/12/2026** (ver "Publicação" abaixo). Detalhes de operação em `23-publicacao-e-banco.md`.
 
 - **Publicação:** o build não altera mais o banco (antes rodava `db push`, um ajuste de dados e uma promoção a superadmin). Estrutura e transições ficaram em `scripts/db-migrate.mjs` e `prisma/transicoes/`, com plano e confirmação.
 - **Isolamento:** em prévia ou com `NUCLEO_ISOLADO=1`, o agendador não roda (nem pelo disparo ao abrir uma página), e-mail/WhatsApp/Asaas não saem e o banco só abre se for o declarado para o ambiente.
@@ -29,10 +29,12 @@ Base auditada: `main` em `9aa7ab1`. **Nada foi publicado**: trabalho feito em c�
 
 **Não testado / pendente:**
 - Asaas real (sem chave; por decisão, não ativado). Os fluxos foram exercitados só contra o simulador dos testes; no navegador os selos foram conferidos com situações gravadas direto no banco de teste.
-- Prévia autenticada na Vercel: **bloqueada**. As variáveis `CRM_DATABASE_URL*` valem para produção e prévia (mesmo banco) e os identificadores no provedor não foram comparados.
+- Prévia autenticada na Vercel: **bloqueada** (a prévia compila, mas se recusa a abrir o banco). As variáveis `CRM_DATABASE_URL*` valem para produção e prévia (mesmo banco) e os identificadores no provedor não foram comparados.
 - Situação das transições 101 e 102 no banco de produção (sem acesso).
 
-**Banco (aditivo, ainda NÃO aplicado em produção):** em `ClientCharge`, colunas opcionais `gatewayAttemptAt`, `gatewayAttemptKey`, `gatewayInstallmentId`, `gatewayReview`, `gatewayEventAt`, `settledAt`; tabela nova `GatewayEvent`. Nenhum ajuste de dados.
+**Banco (aditivo, aplicado em produção em 19/12/2026):** em `ClientCharge`, colunas opcionais `gatewayAttemptAt`, `gatewayAttemptKey`, `gatewayInstallmentId`, `gatewayReview`, `gatewayEventAt`, `settledAt`; tabela nova `GatewayEvent`. Nenhum ajuste de dados.
+
+**Publicação (19/12/2026):** a estrutura foi aplicada primeiro, pelo responsável, no editor de SQL do Neon (conferência: 6 colunas e 1 tabela); depois a `main` avançou de `9aa7ab1` para `defe25c` e a Vercel publicou sem erro. Foi o primeiro deploy em que o build não tocou no banco. Conferido no ar: tela de login (200) e nenhum erro em execução nas 48 horas seguintes. **Não conferido por esta sessão:** telas autenticadas em produção (ficha do cliente, Central, uso das empresas), por falta de login. A Vercel não devolve o valor das variáveis de banco (marcadas como sensíveis), então a estrutura não pôde ser aplicada pela sessão: o caminho usado, e que vale para as próximas, é o SQL no painel do Neon ou `npm run db:aplicar` de uma máquina com a URL do banco.
 
 ## 18/12/2026 — Rodada 11: gateway de pagamento (Asaas) nas cobranças dos clientes
 
