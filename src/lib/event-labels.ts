@@ -7,6 +7,7 @@ export const EVENT_LABELS: Record<string, string> = {
   DEAL_UPDATED: "atualizou o negócio",
   DEAL_OWNER: "alterou o responsável",
   CONTACT_CREATED: "criou o contato",
+  LEAD_RECEIVED: "lead recebido",
   COMPANY_CREATED: "criou a empresa",
   ACTIVITY_DONE: "concluiu uma atividade",
   AUTOMATION: "automação executada",

@@ -2,6 +2,21 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 22/12/2026 — Rodada 13: leads do site da DRAP entram no CRM
+
+O site/portfólio (`drap-softwerehouse`) passa a enviar cada lead para **uma única empresa** do Núcleo. **Ainda não publicado**: o código está no branch `claude/youthful-goodall-u9k97t` dos dois repositórios, aguardando a decisão do responsável e as variáveis de ambiente.
+
+- **Entrada:** `POST /api/public/leads` (`src/app/api/public/leads/route.ts`, regras em `src/lib/lead-intake.ts`). Chamada de servidor para servidor, com segredo em `Authorization: Bearer` (`LEADS_INTAKE_TOKEN`, 32+ caracteres). A empresa de destino vem do ambiente (`LEADS_INTAKE_ORG`, o identificador da empresa) e nunca do pedido. Sem as variáveis, a rota responde 503 e nada muda.
+- **O que cada envio vira:** contato (reaproveitado por e-mail ou telefone, tolerante a máscara, DDI e nono dígito; senão criado como lead com origem "Site"), nota com interesse, empresa, origem e mensagem, negócio na primeira etapa do funil padrão se o contato não tiver um em aberto, evento "lead recebido" no histórico e aviso ao responsável (ou aos gestores).
+- **Quem entra:** qualquer lead com ao menos um meio de contato: e-mail, telefone, WhatsApp ou outro canal (`channels`: Instagram, Telegram, LinkedIn…, guardados na nota). Sem nenhum, 422.
+- **Sem duplicar:** o identificador do envio (`externalId`) é gravado no evento; o mesmo envio de novo responde 200 sem gravar. Uma trava por empresa serializa as entradas, então envios simultâneos da mesma pessoa não criam dois contatos.
+- **Contato existente:** só os campos vazios são preenchidos; nome, responsável e telefone cadastrados pela equipe ficam como estão.
+- **Banco:** nenhuma mudança de estrutura.
+- **Testes:** `tests/integration/leads-entrada.itest.ts` (7 casos: segredo, sem contato, lead novo, repetição, só um canal, contato existente, simultâneos). `npm run check`, `npm run test:integration` e `npm run build` passaram.
+- **Verificado no navegador** (Núcleo e site locais, bancos locais, dados fictícios): empresa "DRAP crm" criada pelo cadastro; contato da home, demonstração na página de plataforma, questionário de proposta e agendamento enviados pelo site apareceram no funil e na ficha do contato; a mesma pessoa em dois formulários ficou em um contato e um negócio, com duas notas; lead antigo reenviado pelo botão "Enviar ao CRM" do painel do site; com segredo errado o lead ficou salvo no site com o erro registrado.
+- **Não testado:** produção (as variáveis ainda não existem na Vercel) e automações de funil disparadas por esses negócios (a empresa de teste não tinha nenhuma).
+- **Pendências:** o lead entra sem responsável (com visibilidade "apenas os próprios", só gestores veem até alguém assumir; a distribuição é a T-022). O site ainda exige e-mail em todos os formulários e não tem campos de Instagram/Telegram; a entrada do Núcleo já aceita os dois casos.
+
 ## 18/12/2026 — Rodada 12: correções da auditoria (publicação, Asaas, curadoria, adoção)
 
 Base auditada: `main` em `9aa7ab1`. Trabalho feito em cópia isolada, com banco local descartável, dados fictícios e Asaas simulado. **Publicado em 19/12/2026** (ver "Publicação" abaixo). Detalhes de operação em `23-publicacao-e-banco.md`.
