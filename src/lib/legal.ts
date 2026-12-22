@@ -3,7 +3,7 @@ export const LEGAL = {
   company: process.env.LEGAL_COMPANY_NAME || "DRAP SoftwareHouse & Business",
   document: process.env.LEGAL_COMPANY_DOCUMENT || "",
   email: process.env.LEGAL_CONTACT_EMAIL || "",
-  site: "https://drap-softwerehouse.vercel.app/",
+  site: "https://drap-software-house.vercel.app/",
   updatedAt: "22 de novembro de 2026",
 };
 

@@ -1,7 +1,7 @@
 /**
  * Assinatura da desenvolvedora (DRAP). Cores fixas da marca DRAP — não variam com o tema do cliente.
  */
-export const DRAP_URL = "https://drap-softwerehouse.vercel.app/";
+export const DRAP_URL = "https://drap-software-house.vercel.app/";
 
 /** Marca oficial DRAP (vetor do site oficial). Cor fixa da marca, independente do tema do cliente. */
 export function DrapMark({ size = 18 }: { size?: number }) {

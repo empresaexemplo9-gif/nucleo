@@ -2,6 +2,10 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 22/12/2026 — Endereço do site da DRAP corrigido
+
+O site passou a responder também em `https://drap-software-house.vercel.app` (o antigo `drap-softwerehouse.vercel.app` continua ativo). O link "Desenvolvido por DRAP" (`src/components/drap-signature.tsx`) e o site das páginas legais (`src/lib/legal.ts`) apontam para o novo. **Verificado** na página de login e em `/privacidade` de um build local; `npm run check`, `npm run test:integration` e `npm run build` passaram.
+
 ## 22/12/2026 — Rodada 13: leads do site da DRAP entram no CRM
 
 O site/portfólio (`drap-softwerehouse`) passa a enviar cada lead para **uma única empresa** do Núcleo. **Publicado em 22/12/2026** nos dois repositórios, por decisão do responsável. A entrada só passa a funcionar depois de cadastrar as variáveis de ambiente na Vercel (`LEADS_INTAKE_TOKEN` e `LEADS_INTAKE_ORG` aqui; `CRM_URL` e `CRM_TOKEN` no site); até lá a rota responde 503 e o site não envia nada.
