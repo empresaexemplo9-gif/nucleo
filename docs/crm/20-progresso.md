@@ -4,7 +4,7 @@ Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
 ## 22/12/2026 — Rodada 13: leads do site da DRAP entram no CRM
 
-O site/portfólio (`drap-softwerehouse`) passa a enviar cada lead para **uma única empresa** do Núcleo. **Ainda não publicado**: o código está no branch `claude/youthful-goodall-u9k97t` dos dois repositórios, aguardando a decisão do responsável e as variáveis de ambiente.
+O site/portfólio (`drap-softwerehouse`) passa a enviar cada lead para **uma única empresa** do Núcleo. **Publicado em 22/12/2026** nos dois repositórios, por decisão do responsável. A entrada só passa a funcionar depois de cadastrar as variáveis de ambiente na Vercel (`LEADS_INTAKE_TOKEN` e `LEADS_INTAKE_ORG` aqui; `CRM_URL` e `CRM_TOKEN` no site); até lá a rota responde 503 e o site não envia nada.
 
 - **Entrada:** `POST /api/public/leads` (`src/app/api/public/leads/route.ts`, regras em `src/lib/lead-intake.ts`). Chamada de servidor para servidor, com segredo em `Authorization: Bearer` (`LEADS_INTAKE_TOKEN`, 32+ caracteres). A empresa de destino vem do ambiente (`LEADS_INTAKE_ORG`, o identificador da empresa) e nunca do pedido. Sem as variáveis, a rota responde 503 e nada muda.
 - **O que cada envio vira:** contato (reaproveitado por e-mail ou telefone, tolerante a máscara, DDI e nono dígito; senão criado como lead com origem "Site"), nota com interesse, empresa, origem e mensagem, negócio na primeira etapa do funil padrão se o contato não tiver um em aberto, evento "lead recebido" no histórico e aviso ao responsável (ou aos gestores).
