@@ -101,6 +101,21 @@ test("envios simultâneos da mesma pessoa não criam contatos repetidos", async 
   assert.equal(await db.deal.count({ where: { orgId: A.org.id, contact: { email: "paralelo@teste.local" } } }), 1);
 });
 
+test("empresa de destino pelo nome exato, só quando o nome é único", async () => {
+  process.env.LEADS_INTAKE_ORG = A.org.name.toUpperCase();
+  assert.equal((await route.GET()).status, 200);
+  const out = (await (await post({ externalId: id(), email: "pelo.nome@teste.local" })).json()) as { contactId: string };
+  assert.equal((await db.contact.findUniqueOrThrow({ where: { id: out.contactId } })).orgId, A.org.id);
+  const twin = await db.organization.create({ data: { name: A.org.name, slug: `gemea-${A.org.slug}` } });
+  assert.equal((await route.GET()).status, 503);
+  assert.equal((await post({ externalId: id(), email: "ambiguo@teste.local" })).status, 503);
+  process.env.LEADS_INTAKE_ORG = "empresa-que-nao-existe";
+  assert.equal((await route.GET()).status, 503);
+  await db.organization.delete({ where: { id: twin.id } });
+  process.env.LEADS_INTAKE_ORG = A.org.slug;
+  assert.equal((await route.GET()).status, 200);
+});
+
 test("createDeal: false grava só o contato", async () => {
   const out = (await (await post({ externalId: id(), email: "sem.negocio@teste.local", createDeal: false })).json()) as { dealId: string | null };
   assert.equal(out.dealId, null);

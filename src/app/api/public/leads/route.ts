@@ -9,16 +9,36 @@ import { intakeLead, parseLead } from "@/lib/lead-intake";
  * Todos os leads caem em UMA empresa, fixada no ambiente (não vem no pedido, então quem tem o segredo
  * não consegue escrever em outra empresa):
  *   LEADS_INTAKE_TOKEN  segredo enviado em `Authorization: Bearer …` (32 caracteres ou mais)
- *   LEADS_INTAKE_ORG    identificador (slug) ou id da empresa que recebe os leads
+ *   LEADS_INTAKE_ORG    identificador (slug), id ou nome exato da empresa que recebe os leads
+ *                       (pelo nome só vale se existir uma única empresa com ele)
  *   LEADS_INTAKE_ORIGIN nome da origem que aparece no histórico (opcional; padrão "site")
  *
  * Corpo (JSON): externalId, name, email, phone, whatsapp, company, interest, message, source,
  * channels { instagram, telegram, linkedin… }, createDeal. É preciso ao menos um meio de contato.
  */
+const config = () => ({ secret: process.env.LEADS_INTAKE_TOKEN ?? "", target: (process.env.LEADS_INTAKE_ORG ?? "").trim() });
+
+/** Empresa de destino: pelo identificador ou id; senão, pelo nome exato, se só uma empresa tiver esse nome. */
+async function targetOrg(target: string): Promise<{ id: string } | { error: string }> {
+  const direct = await db.organization.findFirst({ where: { OR: [{ slug: target }, { id: target }] }, select: { id: true } });
+  if (direct) return direct;
+  const byName = await db.organization.findMany({ where: { name: { equals: target, mode: "insensitive" } }, select: { id: true }, take: 2 });
+  if (byName.length === 1) return byName[0]!;
+  return { error: byName.length ? "Há mais de uma empresa com o nome configurado: use o identificador." : "Empresa de destino não encontrada." };
+}
+
+/** Situação da entrada, sem expor nada: serve para conferir a configuração depois de publicar. */
+export async function GET() {
+  const { secret, target } = config();
+  if (secret.length < 32 || !target) return Response.json({ pronto: false, motivo: "Entrada de leads não configurada." }, { status: 503 });
+  const org = await targetOrg(target);
+  if ("error" in org) return Response.json({ pronto: false, motivo: org.error }, { status: 503 });
+  return Response.json({ pronto: true });
+}
+
 export async function POST(req: Request) {
-  const secret = process.env.LEADS_INTAKE_TOKEN ?? "";
-  const slug = (process.env.LEADS_INTAKE_ORG ?? "").trim();
-  if (secret.length < 32 || !slug) return Response.json({ error: "Entrada de leads não configurada." }, { status: 503 });
+  const { secret, target } = config();
+  if (secret.length < 32 || !target) return Response.json({ error: "Entrada de leads não configurada." }, { status: 503 });
   const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (got.length !== secret.length || !timingSafeEqual(Buffer.from(got), Buffer.from(secret))) return Response.json({ error: "Não autorizado." }, { status: 401 });
 
@@ -33,8 +53,8 @@ export async function POST(req: Request) {
   const parsed = parseLead(body);
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 422 });
 
-  const org = await db.organization.findFirst({ where: { OR: [{ slug }, { id: slug }] }, select: { id: true } });
-  if (!org) return Response.json({ error: "Empresa de destino não encontrada." }, { status: 503 });
+  const org = await targetOrg(target);
+  if ("error" in org) return Response.json({ error: org.error }, { status: 503 });
 
   // falha ao gravar responde 500 de propósito: o site guarda o lead e reenvia; o externalId evita gravar em dobro
   const result = await intakeLead(org.id, parsed.lead, (process.env.LEADS_INTAKE_ORIGIN ?? "").trim().slice(0, 40) || "site");
