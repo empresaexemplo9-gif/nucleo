@@ -2,6 +2,10 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 25/12/2026 — Entrada de leads ligada em produção
+
+Variáveis cadastradas na Vercel: `LEADS_INTAKE_TOKEN`, `LEADS_INTAKE_ORIGIN` e `LEADS_INTAKE_ORG` (empresa "Drap", pelo nome) no Núcleo; `CRM_URL`, `CRM_TOKEN` e `SITE_URL` no site. **Verificado em produção:** `GET /api/public/leads` responde `{"pronto":true}`. **Não verificado:** um lead real atravessando do site ao funil em produção (o teste completo foi feito só em ambiente local); os leads anteriores entram pelo botão "Enviar ao CRM" do painel do site.
+
 ## 22/12/2026 — Entrada de leads: empresa pelo nome e conferência da configuração
 
 `LEADS_INTAKE_ORG` aceita também o nome exato da empresa (sem diferenciar maiúsculas), só quando uma única empresa tem esse nome; com duas ou nenhuma, a rota responde 503 e nada é gravado. `GET /api/public/leads` informa se a entrada está pronta (`{"pronto":true}`) sem expor segredo nem dados. Teste de integração novo cobre nome único, nome repetido e empresa inexistente; `npm run check`, `npm run test:integration` e `npm run build` passaram.
