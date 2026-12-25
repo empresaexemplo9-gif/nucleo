@@ -1,9 +1,12 @@
 import type { Prisma } from "@prisma/client";
-import { requireContext, ownerScope } from "@/lib/auth";
+import { getContext, requireContext, ownerScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ContactsTable } from "./contacts-table";
 
-export const metadata = { title: "Contatos" };
+// o título da aba segue a nomenclatura escolhida pela empresa (Ajustes → Nomenclatura), como o menu e o cabeçalho
+export async function generateMetadata() {
+  return { title: (await getContext())?.labels.contact.plural ?? "Contatos" };
+}
 const PAGE = 50;
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; owner?: string; lifecycle?: string; tag?: string; page?: string }> }) {

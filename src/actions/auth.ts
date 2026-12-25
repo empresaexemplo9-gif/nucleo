@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { checkPassword, endSession, hashPassword, requireContext, startSession } from "@/lib/auth";
+import { checkLogin, checkPassword, endSession, hashPassword, requireContext, startSession } from "@/lib/auth";
 import { setupOrganization } from "@/lib/defaults";
 import { slugify } from "@/lib/format";
 import { isSuperadminEmail, isSuperadminUser } from "@/lib/superadmin";
@@ -26,7 +26,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
     where: { email },
     include: { memberships: { where: { active: true }, orderBy: { createdAt: "asc" } } },
   });
-  if (!user || !(await checkPassword(password, user.passwordHash))) return { error: "E-mail ou senha inválidos" };
+  if (!(await checkLogin(user, password)) || !user) return { error: "E-mail ou senha inválidos" };
   const superadmin = isSuperadminUser(user);
   const orgSlug = str(fd, "org");
   const m = user.memberships.find((x) => x.orgId === orgSlug) ?? user.memberships[0];

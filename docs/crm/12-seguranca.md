@@ -17,7 +17,7 @@
 | Assinatura do webhook do WhatsApp verificada | implementado | [lido] |
 | Cabeçalhos seguros ao servir arquivos | implementado | `src/lib/file-headers.ts` [lido] |
 | Exportação CSV protegida contra fórmulas | implementado | [testado em `tests/logic.test.ts`] |
-| Redirecionamento pós-login só para caminhos internos | implementado | [lido] |
+| Redirecionamento pós-login só para caminhos internos | implementado | [testado: `tests/integration/login.itest.ts` e navegador] |
 | Registro de auditoria (exclusões, restaurações, exportações, mudanças de acesso) | implementado | [testado: integração e navegador] |
 | Lixeira com restauração por 30 dias | implementado | [testado: integração e navegador] |
 | Exportação e exclusão definitiva dos dados pessoais de um contato | implementado | [testado: integração e navegador] |
@@ -32,7 +32,7 @@
 | S4 | Banco separado para previews; migrações versionadas | P0 | T-005 |
 | S6 | Verificação de e-mail no cadastro; convites com validade | P1 | T-002 |
 | S7 | Verificação em duas etapas | P1 | T-007 |
-| S8 | Cabeçalhos de segurança globais (CSP, HSTS) | P1 | T-008 |
+| S8 | Política de conteúdo completa (CSP com origem de scripts) e HSTS próprio. Entregues em 25/12/2026: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` e `frame-ancestors` (`next.config.ts`) | P1 | T-008 |
 | S9 | Backups testados e plano de restauração documentado | P1 | T-009 |
 | S10 | Monitoramento de erros e de disponibilidade | P1 | T-050 |
 | S11 | Registro de consentimento por contato e por canal | P2 | T-013 |

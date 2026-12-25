@@ -1,8 +1,23 @@
 "use client";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState, type FormEvent } from "react";
 import { acceptInvite, login, register, requestPasswordReset, resetPassword } from "@/actions/auth";
 import { Button, Field, Input, Select } from "@/components/ui";
+
+/**
+ * O React limpa os campos do formulário quando a ação termina; sem isto, um erro (senha errada, e-mail já
+ * cadastrado) apagava tudo o que a pessoa tinha digitado. Guarda o que foi enviado para devolver aos campos.
+ * Senhas nunca são guardadas.
+ */
+function useTyped() {
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const remember = (e: FormEvent<HTMLFormElement>) => {
+    const kept: Record<string, string> = {};
+    for (const [k, v] of new FormData(e.currentTarget)) if (typeof v === "string" && k !== "password" && k !== "confirm") kept[k] = v;
+    setTyped(kept);
+  };
+  return { typed, remember };
+}
 
 function NoticeBox({ notice }: { notice?: string }) {
   if (!notice) return null;
@@ -16,12 +31,13 @@ function ErrorBox({ error }: { error?: string }) {
 
 export function LoginForm({ next, org, allowSignup, notice }: { next?: string; org?: string | null; allowSignup: boolean; notice?: string }) {
   const [state, action, pending] = useActionState(login, undefined);
+  const { typed, remember } = useTyped();
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={remember} className="space-y-4">
       <input type="hidden" name="next" value={next ?? ""} />
       <input type="hidden" name="org" value={org ?? ""} />
       <Field label="E-mail">
-        <Input name="email" type="email" autoComplete="email" required autoFocus placeholder="voce@empresa.com" className="h-11" />
+        <Input name="email" type="email" autoComplete="email" required autoFocus placeholder="voce@empresa.com" className="h-11" defaultValue={typed.email} />
       </Field>
       <Field label="Senha">
         <Input name="password" type="password" autoComplete="current-password" required placeholder="••••••••" className="h-11" />
@@ -50,17 +66,18 @@ const SEGMENTS = ["Serviços / Assistência técnica", "Software / SaaS", "Const
 
 export function RegisterForm() {
   const [state, action, pending] = useActionState(register, undefined);
+  const { typed, remember } = useTyped();
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={remember} className="space-y-4">
       <Field label="Seu nome">
-        <Input name="name" required autoFocus placeholder="Maria Silva" />
+        <Input name="name" required autoFocus placeholder="Maria Silva" defaultValue={typed.name} />
       </Field>
       <Field label="Nome da empresa">
-        <Input name="company" required placeholder="Acme Ltda" />
+        <Input name="company" required placeholder="Acme Ltda" defaultValue={typed.company} />
       </Field>
       <div className="grid grid-cols-[1fr_auto] gap-3">
         <Field label="Segmento">
-          <Select name="segment" defaultValue="">
+          <Select name="segment" defaultValue={typed.segment ?? ""}>
             <option value="">Selecione…</option>
             {SEGMENTS.map((s) => (
               <option key={s}>{s}</option>
@@ -68,11 +85,11 @@ export function RegisterForm() {
           </Select>
         </Field>
         <Field label="Cor da marca">
-          <input type="color" name="color" defaultValue="#b48a4f" className="h-9 w-14 cursor-pointer rounded-lg" />
+          <input type="color" name="color" defaultValue={typed.color ?? "#b48a4f"} className="h-9 w-14 cursor-pointer rounded-lg" />
         </Field>
       </div>
       <Field label="E-mail">
-        <Input name="email" type="email" required autoComplete="email" placeholder="voce@empresa.com" />
+        <Input name="email" type="email" required autoComplete="email" placeholder="voce@empresa.com" defaultValue={typed.email} />
       </Field>
       <Field label="Senha" hint="Mínimo de 8 caracteres">
         <Input name="password" type="password" required minLength={8} autoComplete="new-password" />
@@ -92,15 +109,16 @@ export function RegisterForm() {
 
 export function InviteForm({ token, email, existing }: { token: string; email: string; existing: boolean }) {
   const [state, action, pending] = useActionState(acceptInvite, undefined);
+  const { typed, remember } = useTyped();
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={remember} className="space-y-4">
       <input type="hidden" name="token" value={token} />
       <Field label="E-mail">
         <Input value={email} disabled readOnly />
       </Field>
       {!existing && (
         <Field label="Seu nome">
-          <Input name="name" required autoFocus />
+          <Input name="name" required autoFocus defaultValue={typed.name} />
         </Field>
       )}
       <Field label={existing ? "Sua senha atual" : "Crie uma senha"} hint={existing ? undefined : "Mínimo de 8 caracteres"}>

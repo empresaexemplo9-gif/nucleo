@@ -2,6 +2,28 @@
 
 Registro do que foi feito e de como foi verificado. Mais recente primeiro.
 
+## 25/12/2026 — Auditoria: teste de fumaça corrigido, teste de ponta a ponta e proteções
+
+Base auditada: `main` em `75f2eaa`. Trabalho em cópia local, com banco local descartável, dados fictícios e `NUCLEO_ISOLADO=1`. As alterações foram enviadas para `main` em 25/12/2026, com autorização do responsável, depois de `npm run check`, `npm run test:integration` e `npm run build` passarem de novo; a conferência em produção é posterior a este registro. Relatório completo em `RELATORIO_AUDITORIA.md`, na raiz.
+
+- **Estado inicial confirmado:** tipos, lint, 36 testes de unidade, 62 de integração, build, `/login` e `/api/health` (200, `{"ok":true}`) funcionam em `75f2eaa`. Os erros 500 e a falha de build de uma análise anterior vinham do ambiente daquela análise (Prisma Client não gerado por bloqueio de rede), não do código.
+- **Teste de fumaça:** aprovava uma tela que redirecionasse para outra (inclusive de volta ao login) desde que a página final respondesse 200, e pulava em silêncio as telas restritas e as listas vazias. Reescrito (`scripts/smoke.mjs`, regras em `scripts/smoke-checks.mjs`): cada tela precisa responder 200 no endereço pedido, com o título esperado, sem aviso de erro, sem erro de JavaScript, sem arquivo que falhou e sem resposta 5xx. `npm run test:smoke:autoteste` prova, com páginas quebradas de propósito, que cada falha é detectada (14 casos).
+- **Teste de ponta a ponta:** novo, `npm run test:e2e` (`scripts/e2e.mjs`), nove partes: entrada e cadastro, CRM, vendas (proposta, aceite, pedido, contrato e assinatura), operação (painel, relatórios, atividades, importação, exportação, avisos), configurações (usuários, convites, permissões, campos, funis, automações, metas, nomenclatura), superadmin (clientes, uso, módulos, identidade), integrações com simuladores locais (leads, agendador, Asaas, WhatsApp), segurança (isolamento entre empresas, sessão, redirecionamentos, cabeçalhos) e telas em celular e computador.
+- **Defeitos corrigidos:**
+  - Formulários de entrada, cadastro e convite apagavam tudo o que a pessoa tinha digitado quando o servidor recusava o envio (`src/app/(auth)/forms.tsx`).
+  - O título da aba ignorava a nomenclatura escolhida pela empresa em Negócios, Contatos, Empresas, Atividades e Produtos.
+  - Faltavam cabeçalhos de proteção em todas as respostas: agora `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` e `Content-Security-Policy: frame-ancestors 'self'` (`next.config.ts`). Câmera e localização continuam liberadas na própria origem, para a assinatura de contratos.
+  - `/_next/image` aceitava imagens de qualquer site https e servia de intermediário aberto; nenhuma tela usa o otimizador, então os padrões remotos foram removidos.
+  - A entrada respondia mais rápido para e-mail sem cadastro do que para senha errada, o que permitia descobrir quais e-mails têm conta; agora a comparação de senha acontece nos dois casos (`checkLogin` em `src/lib/auth.ts`).
+  - No calendário de atividades, um dia com mais de quatro atividades mostrava "+N mais" como texto sem ação, e as demais ficavam fora de alcance; agora o resumo é um botão que mostra todas (`activities-view.tsx`).
+  - `tests/integration/ambiente-isolado.itest.ts` falhava quando o `.env` local apontava o WhatsApp para um simulador.
+- **Testes novos:** `tests/smoke.test.ts` (10), `tests/config.test.ts` (4), `tests/integration/login.itest.ts` (4).
+- **Resultado final** (banco de demonstração recriado do zero, `npm run build` e `npm run start` locais): `npm run check` sem erros, 50 testes de unidade, 66 de integração, autoteste da fumaça 14 de 14, fumaça com o usuário de demonstração 47 telas e 3 bloqueios de acesso conferidos sem problema, fumaça como superadmin com módulos instalados 60 telas sem problema, ponta a ponta 265 de 265 conferências aprovadas.
+- **Verificado no navegador** (Chromium, build de produção local): todos os fluxos listados acima, em computador (1366×900) e celular (390×844).
+- **Não testado:** envio real de e-mail, WhatsApp e cobrança (só simuladores locais); foto na assinatura de contratos (sem câmera no navegador de teste); assistente de IA do WhatsApp (sem chave); cadastro incorporado da Meta pelo navegador; Safari e Firefox; carga; a publicação na Vercel.
+- **Banco:** nenhuma mudança de estrutura.
+- **Pendências que a auditoria mantém abertas:** limite de tentativas de entrada (T-001), e-mail fixo de superadmin no código quando `SUPERADMIN_EMAILS` não está definida, quatro alertas altos do `npm audit` na cadeia da CLI do Prisma (só se resolvem com mudança de versão principal), política de conteúdo completa (T-008).
+
 ## 25/12/2026 — Entrada de leads ligada em produção
 
 Variáveis cadastradas na Vercel: `LEADS_INTAKE_TOKEN`, `LEADS_INTAKE_ORIGIN` e `LEADS_INTAKE_ORG` (empresa "Drap", pelo nome) no Núcleo; `CRM_URL`, `CRM_TOKEN` e `SITE_URL` no site. **Verificado em produção:** `GET /api/public/leads` responde `{"pronto":true}`. **Não verificado:** um lead real atravessando do site ao funil em produção (o teste completo foi feito só em ambiente local); os leads anteriores entram pelo botão "Enviar ao CRM" do painel do site.

@@ -152,6 +152,8 @@ function MonthCalendar({ activities, month, onEdit }: { activities: FeedActivity
     set("month", `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`);
   };
   const today = dayKey(new Date());
+  // dia com mais de quatro atividades: as demais aparecem ao pedir (antes o "+N mais" era só um texto e elas ficavam fora de alcance)
+  const [expanded, setExpanded] = useState<string | null>(null);
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -174,7 +176,7 @@ function MonthCalendar({ activities, month, onEdit }: { activities: FeedActivity
                 {d.getUTCDate()}
               </span>
               <div className="mt-1 space-y-0.5">
-                {list.slice(0, 4).map((a) => (
+                {(expanded === key(d) ? list : list.slice(0, 4)).map((a) => (
                   <button
                     key={a.id}
                     onClick={() => onEdit(a)}
@@ -184,7 +186,17 @@ function MonthCalendar({ activities, month, onEdit }: { activities: FeedActivity
                     <span className="truncate">{date(a.dueAt, "pt-BR", { hour: "2-digit", minute: "2-digit" })} {a.title}</span>
                   </button>
                 ))}
-                {list.length > 4 && <p className="px-1 text-[10px] text-muted">+{list.length - 4} mais</p>}
+                {list.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(expanded === key(d) ? null : key(d))}
+                    aria-expanded={expanded === key(d)}
+                    aria-label={`${expanded === key(d) ? "Mostrar menos" : `Ver as ${list.length}`} atividades de ${date(d, "pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" })}`}
+                    className="rounded px-1 text-[10px] text-muted underline-offset-2 hover:text-fg hover:underline"
+                  >
+                    {expanded === key(d) ? "mostrar menos" : `+${list.length - 4} mais`}
+                  </button>
+                )}
               </div>
             </div>
           );
