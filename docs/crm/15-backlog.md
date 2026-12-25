@@ -6,7 +6,7 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 
 | ID | Título | Prior. | Esforço | Fase | Depende de |
 |---|---|---|---|---|---|
-| T-001 | Limite de tentativas no login e nos formulários públicos | P0 | P | 1 | decisão: Upstash ou tabela |
+| T-001 | Limite de tentativas no login e nos formulários públicos (código pronto em 25/12; falta criar a tabela `RateLimit` em produção) | P0 | P | 1 | acesso ao banco de produção |
 | T-003 | ✅ Exclusão e exportação de dados pessoais de contatos (entregue em 13/12; conta de usuário em T-057) | P0 | M | 1 | — |
 | T-004 | ✅ Registro de auditoria e lixeira (entregue em 13/12) | P0 | M | 1 | — |
 | T-005 | Migrações versionadas e banco de preview | P0 | M | 1 | acesso ao banco de produção |
@@ -122,8 +122,10 @@ Esforço relativo: **P** (até 2 dias), **M** (até 2 semanas), **G** (mais de 2
 ### T-001 · Limite de tentativas
 - **Problema:** login e formulário público aceitam tentativas ilimitadas.
 - **Requisitos:** limite por e-mail e por IP no login e na recuperação de senha; limite atômico no formulário público; resposta clara ao usuário.
-- **Decisão pendente:** contador no Upstash (rápido, custo baixo) ou em tabela do Postgres (sem serviço novo).
+- **Decisão tomada (25/12):** tabela do Postgres (`RateLimit`), sem serviço novo. O responsável pediu o limite no próprio código depois que a regra no Firewall da Vercel não pôde ser criada pela integração.
 - **Aceitação:** a 6ª tentativa errada em 15 minutos é recusada sem consultar a senha.
+- **Feito (25/12):** `src/lib/rate-limit.ts`, aplicado na entrada, no cadastro, no convite, na troca de senha, na recuperação de senha e no formulário público de módulo. Detalhes e valores em `12-seguranca.md`; testes em `tests/integration/limite-tentativas.itest.ts` e na parte `auth` do teste de ponta a ponta.
+- **Falta:** criar a tabela `RateLimit` no banco de produção (SQL em `20-progresso.md`, ou `npm run db:plano` e `npm run db:aplicar`). Sem ela o sistema funciona, mas sem limite.
 
 ### T-003 · Exclusão e exportação de dados pessoais
 - **Problema:** a página pública promete apagar dados, e o sistema não apaga conversas nem contas.

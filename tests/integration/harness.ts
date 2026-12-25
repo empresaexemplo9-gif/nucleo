@@ -22,10 +22,12 @@ process.env.AUTH_SECRET ??= "segredo-apenas-para-testes-locais-0123456789";
 
 /** Cookies da "requisição" atual: trocar a sessão é trocar o conteúdo deste mapa. */
 const jar = new Map<string, string>();
+/** Cabeçalhos da "requisição" atual: `setHeader("x-forwarded-for", "10.1.2.3")` simula o endereço de quem chama. */
+const requestHeaders = new Map<string, string>([["host", "localhost"]]);
 mock.module("next/headers", {
   namedExports: {
     cookies: async () => ({ get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k)! } : undefined), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string) => void jar.delete(k) }),
-    headers: async () => new Headers({ host: "localhost" }),
+    headers: async () => new Headers([...requestHeaders]),
   },
 });
 mock.module("next/cache", { namedExports: { revalidatePath: () => {}, revalidateTag: () => {} } });
@@ -57,6 +59,12 @@ export async function load() {
 /** Passa a agir como este usuário, dentro desta empresa. */
 export async function actAs(userId: string, orgId: string) {
   jar.set(SESSION_COOKIE, await signSession({ uid: userId, oid: orgId }));
+}
+
+/** Define (ou remove, com null) um cabeçalho das próximas chamadas. */
+export function setHeader(name: string, value: string | null) {
+  if (value == null) requestHeaders.delete(name);
+  else requestHeaders.set(name, value);
 }
 
 export function form(values: Record<string, string>) {

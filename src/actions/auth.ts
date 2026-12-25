@@ -10,6 +10,7 @@ import { findCompanyByName } from "@/lib/company-match";
 import { managers, notify } from "@/lib/notify";
 import { emailEnabled, sendEmail } from "@/lib/email";
 import { consumeReset, createResetToken, publicBaseUrl, RESET_TTL_MINUTES } from "@/lib/password-reset";
+import { attemptByIp, clearPasswordAttempts, guardPassword, LIMITS, tooMany } from "@/lib/rate-limit";
 import { str } from "./helpers";
 
 export type FormState = { error?: string; notice?: string } | undefined;
@@ -22,11 +23,15 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const email = str(fd, "email")?.toLowerCase();
   const password = str(fd, "password");
   if (!email || !password) return { error: "Preencha e-mail e senha" };
+  // a tentativa é contada antes de olhar a senha: passado o limite, nem a senha certa entra até a janela acabar
+  const guard = await guardPassword(email);
+  if (guard.refusal) return { error: `${guard.refusal} Se esqueceu a senha, use "Esqueci minha senha".` };
   const user = await db.user.findUnique({
     where: { email },
     include: { memberships: { where: { active: true }, orderBy: { createdAt: "asc" } } },
   });
   if (!(await checkLogin(user, password)) || !user) return { error: "E-mail ou senha inválidos" };
+  await guard.passed();
   const superadmin = isSuperadminUser(user);
   const orgSlug = str(fd, "org");
   const m = user.memberships.find((x) => x.orgId === orgSlug) ?? user.memberships[0];
@@ -64,14 +69,21 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
   if (!name || !company || !email || !password) return { error: "Preencha todos os campos" };
   if (password.length < 8) return { error: "A senha deve ter pelo menos 8 caracteres" };
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "E-mail inválido" };
+  const signup = await attemptByIp("cadastro", LIMITS.signupByIp);
+  if (!signup.allowed) return { error: tooMany(signup.minutes) };
   const existing = await db.user.findUnique({ where: { email } });
   // o e-mail nunca é verificado no cadastro: um e-mail de superadmin sem conta não pode ser criado por aqui,
   // senão quem o digitasse primeiro ganharia acesso a todas as empresas. Para criar a primeira conta do
   // superadmin numa instalação nova, defina ALLOW_SUPERADMIN_SIGNUP=true só durante esse cadastro.
   if (!existing && isSuperadminEmail(email) && process.env.ALLOW_SUPERADMIN_SIGNUP !== "true")
     return { error: "Este e-mail não pode ser cadastrado." };
-  if (existing && !(await checkPassword(password, existing.passwordHash)))
-    return { error: "Este e-mail já está cadastrado. Entre com sua senha para criar outra empresa." };
+  if (existing) {
+    // mesma guarda da entrada: sem ela, o cadastro serviria para testar senhas de uma conta sem limite nenhum
+    const guard = await guardPassword(email);
+    if (guard.refusal) return { error: guard.refusal };
+    if (!(await checkPassword(password, existing.passwordHash))) return { error: "Este e-mail já está cadastrado. Entre com sua senha para criar outra empresa." };
+    await guard.passed();
+  }
 
   // empresa já cadastrada com o mesmo nome: a pessoa entra nela (nunca cria uma cópia)
   const same = await findCompanyByName(company);
@@ -127,7 +139,10 @@ export async function acceptInvite(_: FormState, fd: FormData): Promise<FormStat
   if (!password || password.length < 8) return { error: "A senha deve ter pelo menos 8 caracteres" };
   let user = await db.user.findUnique({ where: { email: invite.email } });
   if (user) {
+    const guard = await guardPassword(invite.email);
+    if (guard.refusal) return { error: guard.refusal };
     if (!(await checkPassword(password, user.passwordHash))) return { error: "Senha incorreta para este e-mail" };
+    await guard.passed();
   } else {
     // o convite é gerado por terceiros: não pode criar a conta de superadmin da plataforma
     if (isSuperadminEmail(invite.email)) return { error: "Este e-mail não pode ser cadastrado por convite." };
@@ -170,11 +185,13 @@ export async function setTheme(theme: "light" | "dark") {
 
 /**
  * "Esqueci minha senha": envia o link por e-mail. A resposta é sempre a mesma, exista ou não a conta,
- * para não revelar quem está cadastrado. No máximo 3 pedidos por hora por conta.
+ * para não revelar quem está cadastrado. No máximo 3 pedidos por hora por conta e 10 a cada 15 minutos por endereço.
  */
 export async function requestPasswordReset(_: FormState, fd: FormData): Promise<FormState> {
   const email = str(fd, "email")?.toLowerCase();
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) return { error: "Informe um e-mail válido" };
+  const byIp = await attemptByIp("recuperacao", LIMITS.resetByIp);
+  if (!byIp.allowed) return { error: tooMany(byIp.minutes) };
   if (!emailEnabled())
     return { notice: "O envio de e-mails não está configurado nesta instalação. Peça a um administrador da sua empresa que gere um link de redefinição em Ajustes → Usuários." };
   const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true } });
@@ -204,5 +221,6 @@ export async function resetPassword(_: FormState, fd: FormData): Promise<FormSta
   if (password !== confirm) return { error: "As senhas não conferem" };
   const user = await consumeReset(token, password);
   if (!user) return { error: "Este link expirou ou já foi usado. Peça um novo." };
+  await clearPasswordAttempts(user.email);
   redirect("/login?reset=1");
 }

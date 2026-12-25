@@ -22,12 +22,42 @@
 | Lixeira com restauração por 30 dias | implementado | [testado: integração e navegador] |
 | Exportação e exclusão definitiva dos dados pessoais de um contato | implementado | [testado: integração e navegador] |
 | Teste automatizado de isolamento entre empresas | implementado | `tests/integration/isolamento.itest.ts`, com teste de mutação |
+| Limite de tentativas: senha, cadastro, recuperação de senha e formulário público | implementado no código; **em produção só conta depois de criada a tabela `RateLimit`** (ver abaixo) | `src/lib/rate-limit.ts` [testado: `tests/integration/limite-tentativas.itest.ts` e navegador] |
+
+## Limite de tentativas
+
+Contador em tabela do Postgres (`RateLimit`), sem serviço externo. Os valores ficam em `LIMITS`, em `src/lib/rate-limit.ts`.
+
+| O que conta | Limite | Onde vale |
+|---|---|---|
+| Senha errada para o mesmo e-mail | 5 em 15 minutos | entrada, cadastro com e-mail já existente, convite aceito por quem já tem conta, troca de senha no perfil |
+| Senhas erradas vindas do mesmo endereço, somando todas as contas | 20 em 15 minutos | os mesmos pontos acima |
+| Pedidos de "esqueci minha senha" do mesmo endereço | 10 em 15 minutos | recuperação de senha (além do limite que já existia, de 3 pedidos por hora por conta) |
+| Cadastros enviados pelo mesmo endereço | 30 em 1 hora | cadastro |
+| Envios do mesmo endereço em um formulário público | 5 em 10 minutos | formulário público de módulo |
+
+Como funciona:
+
+- A tentativa é contada **antes** de a senha ser conferida, em uma única instrução atômica: passado o limite, a senha nem é consultada (a 6ª tentativa é recusada mesmo com a senha certa) e pedidos simultâneos não passam juntos.
+- A janela começa na primeira tentativa e tem fim fixo. Insistir durante o bloqueio não estende o prazo.
+- Senha certa zera o contador do e-mail e não gasta o limite do endereço. Redefinir a senha pelo link também libera a conta na hora.
+- O e-mail é contado exista ou não a conta: a resposta não revela quem tem cadastro.
+- A chave gravada é um HMAC (com `AUTH_SECRET`) do escopo e do identificador. Nem o e-mail nem o endereço IP ficam em claro na tabela.
+- Em IPv6 o contador vale para o bloco /64, não para cada endereço.
+- O endereço vem do cabeçalho `x-forwarded-for`, que a Vercel define e sobrescreve. Em outra hospedagem, só vale se o proxy da frente fizer o mesmo.
+- **Se o contador falhar** (tabela ainda não criada, banco fora do ar), a tentativa passa sem limite e o erro vai para o registro do servidor ("Limite de tentativas indisponível"). O limite nunca derruba a entrada de todo mundo.
+- O agendador diário apaga os contadores vencidos há mais de um dia.
+
+Limites conhecidos:
+
+- Quem souber o e-mail de alguém consegue travar a entrada dessa conta por até 15 minutos de cada vez, errando a senha de propósito. A sessão já aberta não é afetada, e o link de redefinição libera a conta. É a contrapartida do limite por e-mail pedido em T-001.
+- Um ataque espalhado por muitos endereços, com poucas tentativas por conta, não é barrado só por este contador. A verificação em duas etapas (T-007) e uma regra de limite no Firewall da Vercel continuam recomendadas.
 
 ## Pendentes, por prioridade
 
 | # | Controle | Prioridade | Tarefa |
 |---|---|---|---|
-| S1 | Limite de tentativas de login e de formulário público | P0 | T-001 |
+| S1 | Criar a tabela `RateLimit` no banco de produção: o limite de tentativas já está no código e, sem a tabela, deixa tudo passar | P0 | T-001 |
 | S2 | Exclusão da própria conta de usuário (a de contatos está entregue) | P1 | T-057 |
 | S4 | Banco separado para previews; migrações versionadas | P0 | T-005 |
 | S6 | Verificação de e-mail no cadastro; convites com validade | P1 | T-002 |

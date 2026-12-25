@@ -37,9 +37,22 @@ export async function navegador() {
 }
 export const fechar = async () => browser?.close();
 
-/** Abre um contexto novo (cookies próprios) com coleta de erros de JavaScript e respostas 5xx. */
-export async function contexto({ largura = 1366, altura = 900, movel = false } = {}) {
-  const ctx = await (await navegador()).newContext({ viewport: { width: largura, height: altura }, isMobile: movel, hasTouch: movel, locale: "pt-BR", timezoneId: "America/Sao_Paulo", acceptDownloads: true });
+const parte = () => 1 + Math.floor(Math.random() * 250);
+/** Endereço sorteado em faixa privada, para simular outro visitante. */
+export const enderecoNovo = () => `10.${parte()}.${parte()}.${parte()}`;
+/**
+ * Endereço desta execução. Os limites de tentativas contam por endereço: sem um endereço próprio, execuções
+ * seguidas da suíte somariam no mesmo contador (cadastros, recuperações de senha) e a 4ª seguida seria barrada.
+ * Só vale no ambiente local: em produção a Vercel sobrescreve o cabeçalho `x-forwarded-for`.
+ */
+const ENDERECO = enderecoNovo();
+
+/**
+ * Abre um contexto novo (cookies próprios) com coleta de erros de JavaScript e respostas 5xx.
+ * `endereco` é o endereço de origem visto pelo sistema (padrão: o desta execução).
+ */
+export async function contexto({ largura = 1366, altura = 900, movel = false, endereco = ENDERECO } = {}) {
+  const ctx = await (await navegador()).newContext({ viewport: { width: largura, height: altura }, isMobile: movel, hasTouch: movel, locale: "pt-BR", timezoneId: "America/Sao_Paulo", acceptDownloads: true, extraHTTPHeaders: { "x-forwarded-for": endereco } });
   const page = await ctx.newPage();
   page.erros = [];
   page.on("pageerror", (e) => page.erros.push(`JS: ${e.message.slice(0, 160)}`));

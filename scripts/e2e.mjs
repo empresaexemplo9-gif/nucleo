@@ -5,7 +5,7 @@
 //   SUPERADMIN_EMAILS=super@nucleo.test e ALLOW_SUPERADMIN_SIGNUP=true (só no ambiente local de teste).
 // Uso:  npm run test:e2e                 todas as partes
 //       npm run test:e2e -- auth crm     só as partes indicadas
-import { BASE, abrirDialogo, clicar, confirmar, contexto, dialogo, entrar, errosDe, fechar, ignorado, ir, ok, preencher, resumo, sessao, texto, titulo, resultados } from "./e2e-lib.mjs";
+import { BASE, abrirDialogo, clicar, confirmar, contexto, dialogo, enderecoNovo, entrar, errosDe, fechar, ignorado, ir, ok, preencher, resumo, sessao, texto, titulo, resultados } from "./e2e-lib.mjs";
 
 const DEMO = { email: "demo@nucleo.app", senha: "demo1234" };
 const SUPER = { email: process.env.E2E_SUPER_EMAIL ?? "super@nucleo.test", senha: "super-e2e-1234" };
@@ -40,6 +40,23 @@ const partes = {
     await ir(anon, "/contacts");
     ok(caminhoDe(anon).startsWith("/login"), "depois de sair, a sessão não vale mais", caminhoDe(anon));
     ok(!errosDe(anon), "login e saída sem erro de servidor ou de JavaScript", errosDe(anon));
+
+    // limite de tentativas: 5 senhas erradas em 15 minutos e a 6ª é recusada. E-mail descartável e endereço
+    // próprio, para o contador não atrapalhar as outras entradas da suíte.
+    const insistente = await contexto({ endereco: enderecoNovo() });
+    const alvo = `limite.${marca.toLowerCase()}@nucleo.test`;
+    await ir(insistente, "/login");
+    for (let i = 1; i <= 6; i++) {
+      await insistente.fill("input[name=email]", alvo);
+      await insistente.fill("input[name=password]", `senha-errada-${i}`);
+      await insistente.press("input[name=password]", "Enter");
+      // a resposta chegou quando o formulário é limpo (a senha some do campo); enviar antes disso não conta, o botão ainda está ocupado
+      await insistente.waitForFunction(() => document.querySelector("input[name=password]")?.value === "", null, { timeout: 10_000 }).catch(() => null);
+      if (i === 5) ok((await texto(insistente)).includes("E-mail ou senha inválidos"), "até a 5ª senha errada, a resposta é a comum");
+    }
+    ok(/Muitas tentativas seguidas\. Aguarde \d+ minutos? e tente de novo\./.test(await texto(insistente)), "a 6ª tentativa em 15 minutos é recusada com aviso e prazo");
+    ok(caminhoDe(insistente).startsWith("/login") && (await insistente.inputValue("input[name=email]")) === alvo, "depois do limite, continua no login com o e-mail no campo");
+    ok(!errosDe(insistente), "limite de tentativas sem erro de servidor ou de JavaScript", errosDe(insistente));
 
     // cadastro: validações e criação de uma empresa nova
     await ir(anon, "/register");

@@ -39,6 +39,7 @@ npm run test:e2e -- auth crm vendas
 - **Só roda contra `localhost`** (o script se recusa a rodar em outro endereço) e **grava dados**: use um banco local com os dados de demonstração (`npm run db:seed`), nunca um banco de clientes.
 - Rode com `NUCLEO_ISOLADO=1` no `.env`: nenhum e-mail, mensagem ou cobrança sai da máquina.
 - Partes: `auth`, `crm`, `vendas`, `operacao`, `config`, `superadmin`, `integracoes`, `seguranca`, `responsivo`. Sem argumento, roda todas.
+- Cada execução se apresenta ao sistema com um endereço de origem sorteado (cabeçalho `x-forwarded-for`), para que execuções seguidas não somem no mesmo contador do limite de tentativas. O banco local precisa ter a tabela `RateLimit` (`npx prisma db push`); sem ela, a verificação do limite na parte `auth` reprova.
 - A parte `superadmin` usa a conta `super@nucleo.test` (criada pelo próprio teste). Para ela funcionar, o `.env` local precisa de `SUPERADMIN_EMAILS="super@nucleo.test"`, `ALLOW_SUPERADMIN_SIGNUP=true` e `ALLOW_SIGNUP=true`. **Nunca** use esses valores em produção.
 - A parte `integracoes` precisa, no `.env` local, de `LEADS_INTAKE_TOKEN`, `LEADS_INTAKE_ORG="acme"`, `CRON_SECRET`, `ASAAS_WEBHOOK_TOKEN` (valores quaisquer, só para o teste) e `WHATSAPP_GRAPH_URL="http://127.0.0.1:4011"`: o teste sobe nessa porta um simulador da API da Meta e confere a assinatura das mensagens recebidas e o envio da resposta.
 - Termina com erro se alguma conferência reprovar ou se nenhuma for aprovada. Conferências que não puderam ser feitas aparecem como "ignoradas", com o motivo.

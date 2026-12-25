@@ -4,6 +4,7 @@
 - **Data:** 25/12/2026
 - **Ambiente da auditoria:** Node.js 22.23.5, PostgreSQL 16.15 local e descartável, Next.js 16.4.5, Prisma 6.19.3, Chromium (Playwright). Variável `NUCLEO_ISOLADO=1` em todas as execuções; dados fictícios.
 - **Situação das alterações:** enviadas para `main` em 25/12/2026, com autorização do responsável (neste repositório, todo envio para `main` publica em produção). Antes do envio, `npm run check` (50 testes), `npm run test:integration` (66 testes) e `npm run build` foram rodados de novo e passaram. A conferência da publicação em produção é posterior a este relatório.
+- **Atualização posterior à auditoria (25/12/2026):** a ressalva principal, a falta de limite de tentativas de entrada (item 10), foi tratada no código a pedido do responsável. O relatório abaixo descreve o estado auditado e não foi reescrito; o que mudou está na seção 14.
 
 ## 1. Resumo executivo
 
@@ -89,7 +90,7 @@ Escala: P0 impede o uso ou expõe dados; P1 falha grave com contorno; P2 falha m
 |---|---|---|
 | P0 | Nenhum confirmado no código | — |
 | P1 | 2 · Teste de fumaça com falso positivo (podia esconder um P0) | Corrigido |
-| P1 | 10 · Sem limite de tentativas de entrada | **Aberto** |
+| P1 | 10 · Sem limite de tentativas de entrada | **Aberto na auditoria**; implementado depois (seção 14) |
 | P2 | 5 · Sem cabeçalhos de proteção | Corrigido |
 | P2 | 6 · Otimizador de imagens aberto a qualquer site | Corrigido |
 | P2 | 12 · Alertas altos do `npm audit` na CLI do Prisma | **Aberto** |
@@ -409,3 +410,14 @@ Ressalvas:
 5. **Superadmin.** Definir `SUPERADMIN_EMAILS` em produção e remover o e-mail fixo do código.
 
 Com a ressalva 1 mitigada pelo Firewall e as verificações pós-publicação da seção 12 feitas, a aplicação está em condição de ir para produção.
+
+## 14. Atualização posterior à auditoria: limite de tentativas (T-001)
+
+Depois da entrega deste relatório, o responsável pediu a regra de limite no Firewall da Vercel. A integração usada na auditoria lê a configuração do Firewall, mas não tem permissão para alterá-la, e a regra **não foi criada**. O responsável então pediu o limite no próprio código.
+
+- **O que foi feito:** contador de tentativas em tabela do Postgres (`RateLimit`), em `src/lib/rate-limit.ts`: 5 senhas erradas por e-mail e 20 por endereço a cada 15 minutos (entrada, cadastro com e-mail existente, convite, troca de senha), 10 pedidos de recuperação por endereço a cada 15 minutos, 30 cadastros por endereço por hora e contagem atômica no formulário público. Detalhes em `docs/crm/12-seguranca.md`.
+- **Brechas encontradas ao implementar:** o cadastro com e-mail já existente e o convite conferiam a senha de uma conta sem limite. Um limite só na tela de entrada seria contornado por ali. Os dois passaram a usar o mesmo contador.
+- **Testes:** 15 testes de integração novos (81 no total, todos aprovados), 4 verificações novas no teste de ponta a ponta (270 no total: 269 aprovadas, 0 reprovadas, 1 ignorada), conferência no navegador com o build de produção local. `npm run check` e `npm run build` sem erros.
+- **Banco:** uma tabela nova (mudança aditiva). **Em produção o limite só passa a contar depois que a tabela existir**; até lá o sistema funciona como antes, sem limite, e registra o aviso no servidor. SQL em `docs/crm/20-progresso.md`.
+- **O que isto muda na avaliação:** a ressalva 1 da seção 13 deixa de depender de código e passa a depender de um passo no banco de produção. A regra no Firewall continua recomendada como segunda camada, e não foi verificado nada em produção.
+
