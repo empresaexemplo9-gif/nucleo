@@ -9,7 +9,6 @@ import { TRIGGERS, type AutomationConfig, type AutomationTrigger } from "./autom
 import { dispatchDue } from "./whatsapp/service";
 import { dayKeyOffset, zoned } from "./zoned";
 import { isolated } from "./isolation";
-import { purgeExpiredLimits } from "./rate-limit";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -161,8 +160,6 @@ export async function runAll() {
   await purgeExpiredTrash();
   // limpeza: o controle de disparo único só precisa cobrir o período de tolerância (aniversários: o ano)
   await db.automationRun.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 400 * DAY) } } });
-  // limite de tentativas: contadores vencidos
-  await purgeExpiredLimits();
   return { orgs: orgs.length, fired, ...queue };
 }
 

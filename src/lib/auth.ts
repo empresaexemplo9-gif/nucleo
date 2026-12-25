@@ -2,7 +2,6 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import type { Role } from "@prisma/client";
 import { db } from "./db";
@@ -16,16 +15,6 @@ export async function hashPassword(pw: string) {
 }
 export async function checkPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
-}
-
-let decoyHash: Promise<string> | undefined;
-/**
- * Confere a senha de quem está entrando. Um e-mail sem conta passa pela mesma comparação, contra um hash
- * descartável: sem isso, a resposta chegava muito mais rápido e revelava quais e-mails têm cadastro no sistema.
- */
-export async function checkLogin(user: { passwordHash: string } | null, pw: string) {
-  const matches = await bcrypt.compare(pw, user?.passwordHash ?? (await (decoyHash ??= bcrypt.hash(randomBytes(18).toString("base64"), 10))));
-  return !!user && matches;
 }
 
 export async function startSession(uid: string, oid: string) {

@@ -1,12 +1,9 @@
-import { getContext, requireContext, requireFeature } from "@/lib/auth";
+import { requireContext, requireFeature } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { productSales, stockPlan } from "@/lib/sales-analytics";
 import { ProductsView } from "./products-view";
 
-// o título da aba segue a nomenclatura escolhida pela empresa (Ajustes → Nomenclatura), como o menu e o cabeçalho
-export async function generateMetadata() {
-  return { title: (await getContext())?.labels.product.plural ?? "Produtos" };
-}
+export const metadata = { title: "Produtos" };
 
 const PERIODS: Record<string, number> = { "30": 30, "90": 90, "365": 365 };
 

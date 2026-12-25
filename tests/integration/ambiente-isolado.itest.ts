@@ -18,8 +18,6 @@ before(async () => {
   // credenciais FICTÍCIAS de serviços reais: se o isolamento falhar, o teste vê a tentativa (e a intercepta)
   process.env.ASAAS_API_KEY = "$aact_prod_chave-ficticia";
   delete process.env.ASAAS_API_URL;
-  // o .env local pode apontar o WhatsApp para um simulador (teste de ponta a ponta): aqui o alvo é o endereço real
-  delete process.env.WHATSAPP_GRAPH_URL;
   process.env.RESEND_API_KEY = "re_ficticia";
   process.env.EMAIL_FROM = "Teste <teste@exemplo.test>";
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -29,7 +27,7 @@ before(async () => {
 });
 after(async () => {
   globalThis.fetch = realFetch;
-  for (const k of ["NUCLEO_ISOLADO", "ASAAS_API_KEY", "ASAAS_API_URL", "WHATSAPP_GRAPH_URL", "RESEND_API_KEY", "EMAIL_FROM"]) {
+  for (const k of ["NUCLEO_ISOLADO", "ASAAS_API_KEY", "RESEND_API_KEY", "EMAIL_FROM"]) {
     if (saved[k] === undefined) delete process.env[k];
     else process.env[k] = saved[k];
   }

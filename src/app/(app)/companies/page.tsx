@@ -1,12 +1,9 @@
 import type { Prisma } from "@prisma/client";
-import { getContext, requireContext, ownerScope, requireFeature } from "@/lib/auth";
+import { requireContext, ownerScope, requireFeature } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CompaniesTable } from "./companies-table";
 
-// o título da aba segue a nomenclatura escolhida pela empresa (Ajustes → Nomenclatura), como o menu e o cabeçalho
-export async function generateMetadata() {
-  return { title: (await getContext())?.labels.company.plural ?? "Empresas" };
-}
+export const metadata = { title: "Empresas" };
 const PAGE = 50;
 
 export default async function CompaniesPage({ searchParams }: { searchParams: Promise<{ q?: string; owner?: string; tag?: string; page?: string }> }) {

@@ -14,7 +14,6 @@ import { normalizePhone } from "@/lib/whatsapp/phone";
 import { findContactByPhone } from "@/lib/whatsapp/service";
 import { runRecordAutomations } from "@/lib/automation";
 import { localToUtc } from "@/lib/zoned";
-import { attempt, ipBucket, LIMITS } from "@/lib/rate-limit";
 
 async function client() {
   const h = await headers();
@@ -156,13 +155,6 @@ export async function submitModuleForm(token: string, fd: FormData): Promise<Act
       if (typeof v === "number" && !Number.isFinite(v)) v = null;
       if (f.required && (v == null || v === "" || (Array.isArray(v) && !v.length))) return { ok: false, error: `Preencha o campo "${f.label}"` };
       data[f.key] = v;
-    }
-
-    // limite atômico por endereço neste formulário: a contagem acima é só uma primeira barreira, e envios
-    // simultâneos passavam juntos por ela. Fica depois da validação para não contar envio recusado por campo em branco.
-    if (ip) {
-      const limit = await attempt("formulario", `${mod.id}:${ipBucket(ip)}`, LIMITS.formByIp);
-      if (!limit.allowed) return { ok: false, error: "Muitos envios em pouco tempo. Tente novamente em alguns minutos." };
     }
 
     // contato: reaproveita pelo WhatsApp ou e-mail; senão, cadastra como lead

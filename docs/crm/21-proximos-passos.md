@@ -29,7 +29,7 @@ Entregue em 17/12: T-040 (medição de uso). Reavaliar o "Meu dia" quando houver
 |---|---|---|
 | Plano da Vercel ou serviço de fila | T-017 agendador | Vercel Pro (cron de 5 min) ou Upstash QStash |
 | Armazenamento de arquivos | T-016 anexos | Vercel Blob ou S3 |
-| ~~Onde contar tentativas~~ | T-001 limite | decidido em 25/12: tabela no Postgres. Falta só criar a tabela `RateLimit` em produção |
+| Onde contar tentativas | T-001 limite | Upstash ou tabela no Postgres |
 | Acesso ao banco de produção | T-005 migrações, T-009 backup | uma execução assistida |
 | Branch padrão e branches antigos | organização do repositório | ajuste manual no GitHub |
 

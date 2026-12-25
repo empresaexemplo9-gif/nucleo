@@ -1180,14 +1180,3 @@ model GatewayEvent {
 
   @@index([paymentId])
 }
-
-/// Contador do limite de tentativas (entrada, cadastro, recuperação de senha e formulário público).
-/// `key` é um HMAC do escopo e do identificador: nem o e-mail nem o endereço IP ficam gravados em claro.
-/// A janela começa na primeira tentativa e termina em `resetAt`; o agendador apaga as linhas vencidas.
-model RateLimit {
-  key     String   @id
-  count   Int      @default(0)
-  resetAt DateTime
-
-  @@index([resetAt])
-}

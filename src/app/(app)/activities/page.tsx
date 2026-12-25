@@ -1,14 +1,11 @@
 import type { Prisma } from "@prisma/client";
-import { getContext, ownerScope, requireContext } from "@/lib/auth";
+import { ownerScope, requireContext } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dayStartUtc, monthOf, monthStartUtc } from "@/lib/zoned";
 import { serializeActivity } from "@/lib/feed-data";
 import { ActivitiesView } from "./activities-view";
 
-// o título da aba segue a nomenclatura escolhida pela empresa (Ajustes → Nomenclatura), como o menu e o cabeçalho
-export async function generateMetadata() {
-  return { title: (await getContext())?.labels.activity.plural ?? "Atividades" };
-}
+export const metadata = { title: "Atividades" };
 
 export default async function ActivitiesPage({ searchParams }: { searchParams: Promise<{ when?: string; who?: string; type?: string; view?: string; month?: string }> }) {
   const ctx = await requireContext();

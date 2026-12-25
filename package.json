@@ -15,8 +15,6 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:smoke": "node scripts/smoke.mjs",
-    "test:smoke:autoteste": "node scripts/smoke-autoteste.mjs",
-    "test:e2e": "node --env-file-if-exists=.env scripts/e2e.mjs",
     "check": "tsc --noEmit && eslint && npm test",
     "test:integration": "node --import tsx --experimental-test-module-mocks --test \"tests/integration/*.itest.ts\""
   },

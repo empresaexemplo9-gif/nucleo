@@ -5,7 +5,6 @@ import { randomBytes } from "crypto";
 import type { EntityType, FieldType, Role, StageType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { checkPassword, hashPassword, requireContext, requireRole, requireSuperadmin, requireUserManager, startSession } from "@/lib/auth";
-import { guardPassword } from "@/lib/rate-limit";
 import { createResetToken, RESET_TTL_MINUTES } from "@/lib/password-reset";
 import { purgeFromTrash, restoreFromTrash } from "@/lib/trash";
 import { audit } from "@/lib/audit";
@@ -626,12 +625,7 @@ export async function updateProfile(fd: FormData): Promise<ActionResult> {
     if (next) {
       if (next.length < 8) return { ok: false, error: "A nova senha deve ter pelo menos 8 caracteres" };
       const user = await db.user.findUniqueOrThrow({ where: { id: ctx.user.id } });
-      if (!current) return { ok: false, error: "Senha atual incorreta" };
-      // mesma contagem da entrada: uma sessão aberta em mãos erradas não pode testar senhas sem limite
-      const guard = await guardPassword(user.email);
-      if (guard.refusal) return { ok: false, error: guard.refusal };
-      if (!(await checkPassword(current, user.passwordHash))) return { ok: false, error: "Senha atual incorreta" };
-      await guard.passed();
+      if (!current || !(await checkPassword(current, user.passwordHash))) return { ok: false, error: "Senha atual incorreta" };
       data.passwordHash = await hashPassword(next);
       // encerra as sessões abertas em outros aparelhos; esta é renovada logo abaixo
       data.passwordChangedAt = new Date();

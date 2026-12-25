@@ -1,12 +1,9 @@
-import { getContext, requireContext, ownerScope } from "@/lib/auth";
+import { requireContext, ownerScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { DealsView, type BoardDeal } from "./deals-view";
 
-// o título da aba segue a nomenclatura escolhida pela empresa (Ajustes → Nomenclatura), como o menu e o cabeçalho
-export async function generateMetadata() {
-  return { title: (await getContext())?.labels.deal.plural ?? "Negócios" };
-}
+export const metadata = { title: "Negócios" };
 
 export default async function DealsPage({
   searchParams,
